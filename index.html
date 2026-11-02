@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>CAPITAL 79 — FINANÇA PESSOAL</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#050b1a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="CAPITAL 79">
+<link rel="manifest" href="./manifest.json">
+<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+<link rel="stylesheet" href="./app.css">
+<style>
+.app-title{font-weight:900;letter-spacing:3px;display:inline-block;position:relative;background:linear-gradient(90deg,#b8860b 0%,#ffd700 20%,#ffffff 40%,#ffd700 60%,#b8860b 80%),linear-gradient(120deg,rgba(255,255,255,.2) 0%,rgba(255,255,255,.6) 50%,rgba(255,255,255,.2) 100%);background-size:200% 100%,200% 100%;background-position:0% 0%,-150% 0%;-webkit-background-clip:text;-webkit-text-fill-color:transparent;animation:goldPulse 6s ease-in-out infinite,lightSweep 3.5s linear infinite;text-shadow:0 0 6px rgba(255,215,0,.8),0 0 14px rgba(255,215,0,.6),0 0 28px rgba(212,175,55,.5)}
+@keyframes goldPulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.3)}}
+@keyframes lightSweep{0%{background-position:0% 0%,-150% 0%}100%{background-position:0% 0%,150% 0%}}
+#pinLock{position:fixed;inset:0;z-index:99999;display:flex;justify-content:center;align-items:center;overflow:hidden;background:radial-gradient(circle at 20% 30%,#0b1635 0%,#050b1a 40%,#000 80%)}
+#pinLock.hidden{display:none}
+#pinLock::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 10% 20%,rgba(212,175,55,.7) 1px,transparent 2px),radial-gradient(circle at 80% 40%,rgba(212,175,55,.5) 1px,transparent 2px),radial-gradient(circle at 50% 80%,rgba(212,175,55,.6) 1px,transparent 2px),radial-gradient(circle at 30% 60%,rgba(255,215,0,.4) 1px,transparent 2px),radial-gradient(circle at 70% 10%,rgba(212,175,55,.5) 1px,transparent 2px);background-size:400px 400px;animation:starDrift 10s linear infinite;opacity:.6}
+#pinLock::after{content:"";position:absolute;width:600px;height:600px;pointer-events:none;background:radial-gradient(circle,rgba(212,175,55,.12) 0%,transparent 70%);animation:pulseGlow 6s ease-in-out infinite}
+#pinLock>.modal-content{position:relative;z-index:1}
+@keyframes starDrift{from{background-position:0 0,0 0,0 0,0 0,0 0}to{background-position:400px 400px,-400px 300px,300px -400px,-300px 200px,200px -300px}}
+@keyframes pulseGlow{0%,100%{transform:scale(1);opacity:.6}50%{transform:scale(1.1);opacity:1}}
+.footer-controls{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px;padding:20px 10px;text-align:center}
+.footer-controls.hidden{display:none}
+.footer-controls .btn-minimal{flex:1 1 150px;max-width:220px}
+#reminderModal .modal-content{max-height:80vh;overflow-y:auto}
+.reminder-item{display:flex;justify-content:space-between;align-items:center;margin:8px 0;padding:8px;border-bottom:1px solid rgba(255,255,255,.1)}
+.reminder-delete{cursor:pointer;font-size:14px;opacity:.6}
+.reminder-delete:hover{opacity:1}
+.pin-photo{width:120px;height:120px;border-radius:50%;object-fit:cover;margin-bottom:25px;border:2px solid rgba(212,175,55,.7);box-shadow:0 0 20px rgba(212,175,55,.6),0 0 40px rgba(212,175,55,.4);animation:luxGlow 3s ease-in-out infinite}
+@keyframes luxGlow{0%,100%{box-shadow:0 0 20px rgba(212,175,55,.6),0 0 40px rgba(212,175,55,.4)}50%{box-shadow:0 0 30px rgba(255,215,0,.9),0 0 60px rgba(255,215,0,.5)}}
+</style>
+</head>
+<body>
+<div id="pinLock">
+  <div class="modal-content" style="text-align:center">
+    <img src="sua-foto-v2.jpg" class="pin-photo" alt="Foto de perfil">
+    <h2 class="pin-title">🔒 ACESSO RESTRITO</h2>
+    <input id="pinInput" type="password" maxlength="4" placeholder="••••" inputmode="numeric" aria-label="PIN">
+    <div style="margin-top:15px"><button class="btn-minimal" onclick="confirmPin()">Entrar</button></div>
+    <div style="margin-top:20px;font-size:12px;opacity:.6;line-height:1.4">
+      Sistema de Gestão Profissional<br>Software Engineer | Front-End Architecture<br>Desenvolvido por Carlos França<br>desenvolvedorcarlosfranca@gmail.com
+    </div>
+  </div>
+</div>
+<header class="top-bar hidden" id="mainApp">
+  <div><h1 class="app-title">CAPITAL 79</h1><div class="signature-tag">ULTRA WEALTH MANAGEMENT</div></div>
+  <div class="summary">
+    <div><div class="metric-label">Receita</div><input type="number" id="totalIncome" placeholder="0" oninput="updateTop(); persist();"></div>
+    <div><div class="metric-label">Despesa (Mês Atual)</div><div class="metric-value" id="currentExpense">R$ 0,00</div></div>
+    <div><div class="metric-label">Resultado</div><div class="metric-value" id="balance">R$ 0,00</div></div>
+    <button class="btn-minimal" onclick="toggleTheme()">🌗</button>
+    <button class="btn-minimal" onclick="openModal()">＋ Lançamento</button>
+  </div>
+</header>
+<main id="monthsContainer" class="hidden"></main>
+<div class="footer-controls hidden" id="footerControls">
+  <button class="btn-minimal" onclick="togglePastFiveYears()">- 5 anos</button>
+  <button class="btn-minimal" onclick="toggleFutureFiveYears()">+ 5 anos</button>
+  <button id="btnPreviousMonth" class="btn-minimal" onclick="togglePreviousMonth()">📌 Fixar mês anterior</button>
+  <button class="btn-minimal" onclick="exportData()">Exportar</button>
+  <button class="btn-minimal" onclick="triggerImport()">Importar</button>
+  <button class="btn-minimal" onclick="generateAnnualPDF()">Gerar PDF Anual</button>
+  <button class="btn-minimal" onclick="openReminderModal()">📒 Lembretes</button>
+  <button class="btn-minimal" onclick="openRTModal()">RT</button>
+  <button class="btn-minimal" onclick="logout()">Sair</button>
+  <input type="file" id="hiddenImport" accept=".json" onchange="importData(event)" style="display:none">
+</div>
+<div id="modal" class="modal hidden"><div class="modal-content">
+  <h2>Novo Lançamento</h2>
+  <input id="expenseValue" type="number" placeholder="Valor">
+  <select id="expenseType" onchange="handleType()"><option value="vista">À vista</option><option value="parcelado">Parcelado</option><option value="recorrente">Recorrente</option></select>
+  <select id="expenseCard" onchange="handleCard()"><option>Visa</option><option>Porto</option><option>Banese</option><option>Outro</option><option>Caixa</option><option>Master</option><option>Bradesco</option><option>Elo</option><option>Santander</option><option>Itaú</option><option>NuBank</option><option>Will</option></select>
+  <input type="text" id="otherCard" class="hidden" placeholder="Digite o nome do cartão">
+  <select id="expenseInstallments" class="hidden" onchange="handleInstallments()">
+    <option value="1">1x</option><option value="2">2x</option><option value="3">3x</option><option value="4">4x</option><option value="5">5x</option><option value="6">6x</option><option value="7">7x</option><option value="8">8x</option><option value="9">9x</option><option value="10">10x</option><option value="11">11x</option><option value="12">12x</option><option value="outro">Outro</option>
+  </select>
+  <input id="customInstallments" type="number" class="hidden" placeholder="Qtd parcelas" min="1">
+  <select id="expensePayer" onchange="handlePayer()"><option>Carlos França</option><option>Outro</option></select>
+  <input id="otherPayer" class="hidden" placeholder="Nome">
+  <select id="expenseMonth"><option>JAN</option><option>FEV</option><option>MAR</option><option>ABR</option><option>MAI</option><option>JUN</option><option>JUL</option><option>AGO</option><option>SET</option><option>OUT</option><option>NOV</option><option>DEZ</option></select>
+  <div style="margin-top:15px"><button class="btn-minimal" onclick="closeModal()">Cancelar</button><button class="btn-minimal" onclick="saveExpense()">Salvar</button></div>
+</div></div>
+<div id="reminderModal" class="modal hidden"><div class="modal-content">
+  <h2>📒 Lembretes de Empréstimos</h2>
+  <input id="reminderName" placeholder="Nome"><input id="reminderValue" type="number" placeholder="Valor">
+  <div style="margin-top:10px"><button class="btn-minimal" onclick="addReminder()">Adicionar</button><button class="btn-minimal" onclick="closeReminderModal()">Fechar</button></div>
+  <div id="reminderList" style="margin-top:15px"></div>
+</div></div>
+<div id="rtModal" class="modal hidden"><div class="modal-content">
+  <h2>Receita Total (RT)</h2><input id="rtInput" type="number" placeholder="Digite sua Receita Total">
+  <div style="margin-top:15px"><button class="btn-minimal" onclick="closeRTModal()">Cancelar</button><button class="btn-minimal" onclick="saveRT()">Salvar</button></div>
+</div></div>
+<script src="./styles.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="./reminders.js"></script>
+<script src="./pwa.js"></script>
+</body>
+</html>
