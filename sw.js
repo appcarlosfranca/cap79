@@ -1,11 +1,10 @@
 const PREFIX = "capital79-";
-const CACHE = PREFIX + "v13";
+const CACHE = PREFIX + "v17";
 const CORE = ["./", "./index.html", "./app.css", "./styles.js",
   "./reminders.js", "./pwa.js", "./manifest.json",
   "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 const OPTIONAL = [
-  "./sua-foto-v2.jpg",
-  "https://cdn.jsdelivr.net/npm/chart.js",
+  "./sua-foto-v2.webp",
   "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"
 ];
 self.addEventListener("install", event => {
@@ -13,6 +12,7 @@ self.addEventListener("install", event => {
     const cache = await caches.open(CACHE);
     await cache.addAll(CORE);
     await Promise.allSettled(OPTIONAL.map(url => cache.add(url)));
+    await self.skipWaiting();
   })());
 });
 self.addEventListener("activate", event => {

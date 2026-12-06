@@ -38,7 +38,7 @@
 <body>
 <div id="pinLock">
   <div class="modal-content" style="text-align:center">
-    <img src="sua-foto-v2.jpg" class="pin-photo" alt="Foto de perfil">
+    <img src="sua-foto-v2.webp" class="pin-photo" alt="Foto de perfil">
     <h2 class="pin-title">🔒 ACESSO RESTRITO</h2>
     <input id="pinInput" type="password" maxlength="4" placeholder="••••" inputmode="numeric" aria-label="PIN">
     <div style="margin-top:15px"><button class="btn-minimal" onclick="confirmPin()">Entrar</button></div>
@@ -51,7 +51,7 @@
   <div><h1 class="app-title">CAPITAL 79</h1><div class="signature-tag">ULTRA WEALTH MANAGEMENT</div></div>
   <div class="summary">
     <div><div class="metric-label">Receita</div><input type="number" id="totalIncome" placeholder="0" oninput="updateTop(); persist();"></div>
-    <div><div class="metric-label">Despesa (Mês Atual)</div><div class="metric-value" id="currentExpense">R$ 0,00</div></div>
+    <div><div class="metric-label">Despesa (Próximo Mês)</div><div class="metric-value" id="currentExpense">R$ 0,00</div></div>
     <div><div class="metric-label">Resultado</div><div class="metric-value" id="balance">R$ 0,00</div></div>
     <button class="btn-minimal" onclick="toggleTheme()">🌗</button>
     <button class="btn-minimal" onclick="openModal()">＋ Lançamento</button>
@@ -83,7 +83,9 @@
   <select id="expensePayer" onchange="handlePayer()"><option>Carlos França</option><option>Outro</option></select>
   <input id="otherPayer" class="hidden" placeholder="Nome">
   <select id="expenseMonth"><option>JAN</option><option>FEV</option><option>MAR</option><option>ABR</option><option>MAI</option><option>JUN</option><option>JUL</option><option>AGO</option><option>SET</option><option>OUT</option><option>NOV</option><option>DEZ</option></select>
-  <div style="margin-top:15px"><button class="btn-minimal" onclick="closeModal()">Cancelar</button><button class="btn-minimal" onclick="saveExpense()">Salvar</button></div>
+  <label for="expenseYear">Ano</label> <input id="expenseYear" type="number" min="1900" max="9999" step="1" aria-label="Ano do lançamento">
+  <div id="expenseStatus" role="status" aria-live="polite"></div>
+  <div style="margin-top:15px"><button class="btn-minimal" onclick="closeModal()">Fechar</button><button class="btn-minimal" onclick="saveExpense()">Salvar</button></div>
 </div></div>
 <div id="reminderModal" class="modal hidden"><div class="modal-content">
   <h2>📒 Lembretes de Empréstimos</h2>
@@ -93,10 +95,9 @@
 </div></div>
 <div id="rtModal" class="modal hidden"><div class="modal-content">
   <h2>Receita Total (RT)</h2><input id="rtInput" type="number" placeholder="Digite sua Receita Total">
-  <div style="margin-top:15px"><button class="btn-minimal" onclick="closeRTModal()">Cancelar</button><button class="btn-minimal" onclick="saveRT()">Salvar</button></div>
+  <div id="rtStatus" role="status" aria-live="polite"></div><div style="margin-top:15px"><button class="btn-minimal" onclick="closeRTModal()">Fechar</button><button class="btn-minimal" onclick="saveRT()">Salvar</button></div>
 </div></div>
 <script src="./styles.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="./reminders.js"></script>
 <script src="./pwa.js"></script>

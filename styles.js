@@ -38,7 +38,8 @@ let themes = [
   "bordeaux",
   "execemerald",
   "titanium",
-  "parisian"
+  "parisian",
+  "nexus"
 ];
 
 let currentThemeIndex = 0;
@@ -59,7 +60,16 @@ function toggleTheme(){
 }
 
 /* ================= MODAL ================= */
+let expensePeriodInitialized = false;
 function openModal(){
+  if (!expensePeriodInitialized) {
+    const now = new Date();
+    const next = new Date(now.getFullYear(), now.getMonth()+1, 1);
+    expenseMonth.value = months[next.getMonth()];
+    document.getElementById("expenseYear").value = next.getFullYear();
+    expensePeriodInitialized = true;
+  }
+  document.getElementById("expenseStatus").textContent = "";
   document.body.classList.add("modal-open");
   modal.classList.remove("hidden");
 }
@@ -86,23 +96,25 @@ function handleCard(){
 /* ================= SALVAR ================= */
 function saveExpense(){
   const value=parseFloat(expenseValue.value);
-  if(isNaN(value)) return alert("Valor inválido");
+  if(!Number.isFinite(value) || value <= 0) return alert("Valor inválido");
 
   const type=expenseType.value;
   const payer=expensePayer.value==="Outro"?otherPayer.value:expensePayer.value;
   const card=expenseCard.value==="Outro"?otherCard.value:expenseCard.value;
   const month=expenseMonth.value;
-const year = new Date().getFullYear();
+const year = Number(document.getElementById("expenseYear").value);
+  if (!Number.isInteger(year) || year < 1900 || year > 9999) return alert("Ano inválido");
 
   if(type==="parcelado"){
     let installments;
 
 if(expenseInstallments.value === "outro"){
-  installments = parseInt(customInstallments.value) || 1;
+  installments = Number(customInstallments.value);
 } else {
   installments = parseInt(expenseInstallments.value);
 }
 
+    if (!Number.isInteger(installments) || installments < 1 || installments > 1200) return alert("Quantidade de parcelas inválida (1 a 1200)");
     const base=months.indexOf(month);
     const part=value/installments;
 
@@ -130,7 +142,9 @@ if(expenseInstallments.value === "outro"){
 
   persist();
   generateMonths();
-  closeModal();
+  expenseValue.value = "";
+  document.getElementById("expenseStatus").textContent = `Salvo em ${month}/${year}.`;
+  expenseValue.focus();
 }
 
 /* ================= TOGGLE DETALHES ================= */
@@ -174,16 +188,25 @@ if(showPastFiveYears){
   totalMonths = 60;
 }
 
-if(showPreviousMonth){
+if(showPreviousMonth && !showPastFiveYears){
   startOffset = -1;
-  totalMonths = 13; 
+  totalMonths = showFutureFiveYears ? 62 : 14; 
 }
 
 const startDate = new Date(now.getFullYear(), now.getMonth() + startOffset, 1);
 
+  const periods = new Set();
   for(let i=0;i<totalMonths;i++){
-
     const d = new Date(startDate.getFullYear(), startDate.getMonth() + i, 1);
+    periods.add(d.getFullYear()*12+d.getMonth());
+  }
+  for (const [key, entries] of Object.entries(data)) {
+    if (!Array.isArray(entries) || !entries.length) continue;
+    const [m,y] = key.split("-");
+    if (months.includes(m) && /^\d{4}$/.test(y)) periods.add(Number(y)*12+months.indexOf(m));
+  }
+  for (const period of [...periods].sort((a,b)=>a-b)) {
+    const d = new Date(Math.floor(period/12), period%12, 1);
 
     const monthIndex = d.getMonth();
     const year = d.getFullYear();
@@ -226,7 +249,7 @@ if(savedColors[key]){
     card.innerHTML=`
 
   <div class="month-header">
-    <h3>${months[monthIndex]} ${year.toString().slice(2)}</h3>
+    <h3>${months[monthIndex]} ${year.toString()}</h3>
 
     <span 
       class="color-picker-icon"
@@ -236,15 +259,15 @@ if(savedColors[key]){
     </span>
   </div>
 
-      <div><strong>Total:</strong> R$ ${total.toFixed(2)}</div>
+      <div class="month-line"><strong>Total:</strong><span>R$ ${total.toFixed(2)}</span></div>
       <hr style="opacity:0.08;margin:12px 0">
       ${renderCategory("À Vista", totalVista, vista, `vista-${key}`, key)}
       ${renderCategory("Parcelado", totalParcelado, parcelado, `parcelado-${key}`, key)}
       ${renderCategory("Recorrente", totalRecorrente, recorrente, `recorrente-${key}`, key)}
       <hr style="opacity:0.08;margin:12px 0">
-      <div><strong>Meu Valor:</strong> R$ ${meu.toFixed(2)}</div>
-      <div><strong>Saldo Atual:</strong> R$ ${saldo.toFixed(2)}</div>
-      <div style="margin-top:15px">
+      <div class="month-line"><strong>Meu Valor:</strong><span>R$ ${meu.toFixed(2)}</span></div>
+      <div class="month-line"><strong>Saldo Atual:</strong><span>R$ ${saldo.toFixed(2)}</span></div>
+      <div class="month-actions">
         <button class="btn-minimal" onclick="clearMonth('${key}')">
           Limpar mês
         </button>
@@ -265,7 +288,7 @@ function renderCategory(title,total,items,id,key){
     const originalIndex = data[key].findIndex(item => item === e);
 
     return `
-      <div style="
+      <div class="month-entry" style="
         margin:6px 0;
         padding:4px 0;
         border-bottom:1px solid rgba(255,255,255,0.06);
@@ -284,7 +307,7 @@ function renderCategory(title,total,items,id,key){
   }).join("");
 
   return `
-    <div style="
+    <div class="month-category" style="
       display:flex;
       justify-content:space-between;
       align-items:center;
@@ -458,67 +481,77 @@ document.getElementById("pinLock").classList.add("hidden");    document.getEleme
 
 /* ================= PDF GRÁFICO ANUAL ================= */
 
-async function generateAnnualPDF(){
-
-  const { jsPDF } = window.jspdf;
-
-  const years = [...new Set(
-    Object.keys(data).map(k => k.split("-")[1])
-  )];
-
-  if(years.length === 0){
-    alert("Sem dados para gerar gráfico.");
+function generateAnnualPDF(){
+  if (!window.jspdf || !window.jspdf.jsPDF) {
+    alert('Biblioteca de PDF indisponível. Conecte-se à internet e recarregue o aplicativo.');
     return;
   }
-
-  for(const year of years){
-
-    const doc = new jsPDF("landscape");
-
-    const canvas = document.createElement("canvas");
-    canvas.width = 1000;
-    canvas.height = 400;
-    const ctx = canvas.getContext("2d");
-
-    const totals = months.map(m => {
-      const key = `${m}-${year}`;
-      return (data[key]||[])
-        .reduce((s,e)=>s+e.value,0);
-    });
-
-    new Chart(ctx,{
-      type:"bar",
-      data:{
-        labels:months,
-        datasets:[{
-          label:`Despesas ${year}`,
-          data:totals,
-          backgroundColor:"#d4af37"
-        }]
-      },
-      options:{
-        responsive:false,
-        plugins:{
-          legend:{display:false}
-        },
-        scales:{
-          y:{
-            ticks:{color:"#000"}
-          }
-        }
-      }
-    });
-
-    await new Promise(r=>setTimeout(r,500));
-
-    const img = canvas.toDataURL("image/png");
-
-    doc.setFontSize(18);
-    doc.text(`CAPITAL 79 - Relatório Financeiro ${year}`, 14, 20);
-    doc.addImage(img,"PNG",15,30,260,100);
-
-    doc.save(`Capital79_${year}.pdf`);
+  const years = [...new Set(Object.keys(data)
+    .filter(k => /^(JAN|FEV|MAR|ABR|MAI|JUN|JUL|AGO|SET|OUT|NOV|DEZ)-\d{4}$/.test(k) && Array.isArray(data[k]) && data[k].length)
+    .map(k => Number(k.split('-')[1])))].sort((a,b)=>a-b);
+  if (!years.length) return alert('Sem lançamentos para gerar o PDF.');
+  const doc = new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true,putOnlyUsedFonts:true});
+  const money = n => n.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const income = Number(totalIncome.value)||0;
+  const widths = [18,28,28,28,28,28,28];
+  const headers = ['Mês','À vista','Parcelado','Recorrente','Total','Meu valor','Saldo*'];
+  const margin = 12, bottom = 282, rowH = 5.4;
+  let y = 0;
+  function pageHeader(){
+    doc.setTextColor(24,32,44); doc.setFont('helvetica','bold'); doc.setFontSize(15);
+    doc.text('CAPITAL 79 | Relatório financeiro',margin,15);
+    doc.setFont('helvetica','normal'); doc.setFontSize(8);
+    doc.text('Valores em R$ | Receita de referência: R$ '+money(income),margin,20);
+    doc.text('* Saldo mensal = receita de referência atual - meu valor. Não representa receita histórica.',margin,24);
+    y=30;
   }
+  function row(values,kind){
+    const header=kind==='header', total=kind==='total';
+    if(header||total||kind==='stripe'){
+      doc.setFillColor(...(header?[35,45,58]:total?[225,230,235]:[247,248,250]));
+      doc.rect(margin,y,186,rowH,'F');
+    }
+    doc.setTextColor(...(header?[255,255,255]:[25,32,40]));
+    doc.setFont('helvetica',header||total?'bold':'normal');
+    let x=margin;
+    values.forEach((v,i)=>{
+      const s=String(v); let size=8;
+      doc.setFontSize(size);
+      while(doc.getTextWidth(s)>widths[i]-2.4 && size>4){size-=0.25;doc.setFontSize(size);}
+      doc.text(s,i===0?x+1.2:x+widths[i]-1.2,y+3.7,{align:i===0?'left':'right'});
+      x+=widths[i];
+    });
+    y+=rowH;
+  }
+  pageHeader();
+  for(const year of years){
+    const rows=[];
+    const totals=[0,0,0,0,0];
+    for(const month of months){
+      const entries=data[`${month}-${year}`]||[];
+      if(!entries.length) continue;
+      const sum=type=>entries.filter(e=>e.type===type).reduce((s,e)=>s+(Number(e.value)||0),0);
+      const total=entries.reduce((s,e)=>s+(Number(e.value)||0),0);
+      const mine=entries.filter(e=>e.payer==='Carlos França'||e.type==='recorrente').reduce((s,e)=>s+(Number(e.value)||0),0);
+      const vals=[sum('vista'),sum('parcelado'),sum('recorrente'),total,mine];
+      vals.forEach((v,i)=>totals[i]+=v);
+      rows.push([month,...vals.map(money),money(income-mine)]);
+    }
+    const needed=7+(rows.length+2)*rowH+3;
+    if(y+needed>bottom){doc.addPage();pageHeader();}
+    doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(35,45,58);
+    doc.text(String(year),margin,y+4); y+=7;
+    row(headers,'header');
+    rows.forEach((r,i)=>row(r,i%2===0?'stripe':'normal'));
+    row(['TOTAL',...totals.map(money),'—'.replace('—','-')],'total'); y+=3;
+  }
+  const count=doc.getNumberOfPages();
+  for(let p=1;p<=count;p++){
+    doc.setPage(p);doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(100,100,100);
+    doc.text('CAPITAL 79 | Carlos França',margin,290);
+    doc.text(`${p}/${count}`,198,290,{align:'right'});
+  }
+  doc.save('Capital79_Relatorio_Financeiro.pdf');
 }
 
 function exportData(){
@@ -603,6 +636,7 @@ function handleInstallments(){
 }
 
 function openRTModal(){
+  document.getElementById("rtStatus").textContent = "";
   document.getElementById("rtModal").classList.remove("hidden");
 
   const saved = localStorage.getItem("capital79_rt");
@@ -618,7 +652,7 @@ function closeRTModal(){
 function saveRT(){
   const value = document.getElementById("rtInput").value;
   localStorage.setItem("capital79_rt", value);
-  closeRTModal();
+  document.getElementById("rtStatus").textContent = "Receita salva.";
 }
 
 function logout(){

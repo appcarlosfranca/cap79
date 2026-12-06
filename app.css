@@ -293,17 +293,8 @@ body.parisian::before{
   pointer-events:none;
   z-index:0;
 
-  background:
-    url("data:image/svg+xml;utf8,
-    <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 600'>
-      <path d='M150 20 L170 100 L200 250 L230 450 L240 550 L60 550 L70 450 L100 250 L130 100 Z'
-            fill='white' opacity='0.08'/>
-    </svg>") no-repeat bottom right,
-    url(\"data:image/svg+xml;utf8,
-    <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'>
-      <path d='M100 10 L115 70 L160 70 L125 100 L140 160 L100 125 L60 160 L75 100 L40 70 L85 70 Z'
-            fill='white' opacity='0.05'/>
-    </svg>\") no-repeat top left;
+  background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20300%20600%27%3E%3Cpath%20d%3D%27M150%2020%20L170%20100%20L200%20250%20L230%20450%20L240%20550%20L60%20550%20L70%20450%20L100%20250%20L130%20100%20Z%27%20fill%3D%27white%27%20opacity%3D%270.08%27%2F%3E%3C%2Fsvg%3E") no-repeat bottom right,
+    url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20200%20200%27%3E%3Cpath%20d%3D%27M100%2010%20L115%2070%20L160%2070%20L125%20100%20L140%20160%20L100%20125%20L60%20160%20L75%20100%20L40%2070%20L85%2070%20Z%27%20fill%3D%27white%27%20opacity%3D%270.05%27%2F%3E%3C%2Fsvg%3E") no-repeat top left;
 
   background-size:350px, 180px;
   mix-blend-mode:overlay;
@@ -337,6 +328,7 @@ body.parisian::before{
       0 0 30px rgba(255,215,0,0.9),
       0 0 60px rgba(255,215,0,0.5);
   }
+}
 
 /* ===================================== */
 /* BORDA NEON AZUL-OCEANO REAL FUNCIONANDO */
@@ -395,4 +387,126 @@ body.parisian::before{
 /* Garante que PIN não interfira depois de oculto */
 #pinLock.hidden {
   display: none !important;
+}
+.modal-content {box-sizing:border-box; max-width:calc(100% - 24px); max-height:90vh; overflow-y:auto;}
+.modal-content input,.modal-content select {box-sizing:border-box; max-width:100%;}
+#expenseStatus,#rtStatus {font-size:12px; margin-top:8px; color:inherit;}
+
+/* V16: cartões mensais compactos, sem alterar os modais ou temas. */
+#monthsContainer {
+  padding: 14px clamp(10px, 2vw, 28px);
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 205px), 1fr));
+  align-items: start;
+}
+#monthsContainer .month-card {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.month-card .month-header {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 6px; margin-bottom: 4px;
+}
+.month-card .month-header h3 {margin: 0; font-size: 15px; letter-spacing: .4px;}
+.month-card .color-picker-icon {cursor: pointer; display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px;}
+.month-card hr {margin: 5px 0 !important;}
+.month-card .month-category {margin-top: 3px !important; gap: 4px; min-height: 27px;}
+.month-card .month-category > div {flex-shrink: 0; font-variant-numeric: tabular-nums;}
+.month-card .month-category [onclick] {display: inline-flex; align-items: center; justify-content: center; min-width: 26px; min-height: 27px;}
+.month-card .month-line {display: flex; justify-content: space-between; align-items: baseline; gap: 5px; font-variant-numeric: tabular-nums;}
+.month-card .month-line > span {text-align: right;}
+.month-card .month-actions {margin-top: 6px !important; display: flex; justify-content: flex-end;}
+.month-card .month-actions button {padding: 4px 10px; min-height: 28px; font-size: 11px;}
+.month-card .month-entry {margin: 2px 0 !important; padding: 2px 0 !important;}
+@media (pointer: coarse) {
+  .month-card .month-category [onclick], .month-card .color-picker-icon {min-width: 36px; min-height: 36px;}
+  .month-card .month-actions button {min-height: 36px;}
+}
+@media (max-width: 440px) {
+  #monthsContainer {grid-template-columns: minmax(0, 1fr); gap: 8px;}
+}
+
+/* V17 — refinamento dos cartões, em todos os temas. */
+#monthsContainer {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%, 200px),1fr));
+  gap:8px;
+  align-items:start;
+  padding:10px clamp(8px, 1.5vw, 20px);
+}
+#monthsContainer .month-card {
+  padding:8px 10px;
+  line-height:1.22;
+  font-size:12px;
+  border-radius:10px;
+  min-width:0;
+}
+.month-card .month-header {margin-bottom:1px; gap:4px;}
+.month-card .month-header h3 {font-size:14px;}
+.month-card .color-picker-icon {min-width:26px; min-height:25px;}
+.month-card hr {margin:3px 0 !important;}
+.month-card .month-category {margin-top:0 !important; min-height:22px; gap:3px;}
+.month-card .month-category > div {flex-shrink:1; min-width:0; gap:3px !important;}
+.month-card .month-category > div > span:first-child {text-align:right; overflow-wrap:anywhere;}
+.month-card .month-category [onclick] {min-width:23px; min-height:22px; flex-shrink:0;}
+.month-card .month-line {gap:4px; min-height:17px;}
+.month-card .month-line > strong {flex-shrink:0;}
+.month-card .month-line > span {min-width:0;}
+.month-card .month-actions {margin-top:3px !important;}
+.month-card .month-actions button {min-height:25px; padding:2px 9px;}
+@media (pointer:coarse) {
+  .month-card .month-category [onclick], .month-card .color-picker-icon {min-width:36px;min-height:36px;}
+  .month-card .month-actions button {min-height:36px;}
+}
+@media (max-width:440px) {
+  #monthsContainer {grid-template-columns:minmax(0,1fr); gap:7px;}
+  #monthsContainer .month-card {width:100%;max-width:320px;justify-self:center;}
+}
+
+/* Sétimo tema: NEXUS — futurista. Somente aparência; sem recursos externos. */
+body.nexus {
+  --gold-main:#55e6ff;
+  --gold-soft:#c1f5ff;
+  --gold-glow:rgba(85,230,255,.20);
+  min-height:100vh;
+  color:#e3f4ff;
+  background:radial-gradient(ellipse at 10% 0%,rgba(0,146,210,.15),transparent 50%),
+    radial-gradient(ellipse at 95% 15%,rgba(115,73,230,.14),transparent 45%),
+    linear-gradient(160deg,#07111f,#050811 75%);
+}
+body.nexus .app-title {
+  background:linear-gradient(100deg,#55e6ff,#e0faff 48%,#a89bff);
+  -webkit-background-clip:text;background-clip:text;
+  -webkit-text-fill-color:transparent;
+  text-shadow:none;animation:none;
+}
+body.nexus .signature-tag {color:#91abc4;letter-spacing:1.4px;font-size:11px;}
+body.nexus .metric-label {color:#a4bed2;opacity:1;}
+body.nexus .metric-value {color:#e3f4ff;}
+body.nexus .month-card {
+  --neon-color:#397d9a;
+  background:linear-gradient(150deg,#102235,#090f1d 78%);
+  border-color:var(--neon-color);
+  box-shadow:0 0 8px rgba(55,189,231,.10),inset 0 1px rgba(161,235,255,.06);
+}
+body.nexus .month-card:hover {border-color:var(--gold-main);box-shadow:0 0 14px var(--gold-glow);}
+body.nexus .month-header h3 {color:#86eaff;}
+body.nexus .month-card hr {border:0;border-top:1px solid #294559;opacity:1 !important;}
+body.nexus .month-category [onclick] {color:#55e6ff !important;}
+body.nexus .btn-minimal {border-color:#397d9a;color:#a9efff;background:rgba(20,52,76,.35);}
+body.nexus .btn-minimal:hover {background:#55e6ff;color:#06101b;border-color:#55e6ff;}
+body.nexus .modal:not(.hidden) {background:rgba(3,8,17,.93);}
+body.nexus .modal .modal-content {background:linear-gradient(145deg,#102235,#0a111f);border:1px solid #397d9a;box-shadow:0 0 24px rgba(85,230,255,.12);color:#e3f4ff;}
+body.nexus .modal h2 {color:#86eaff;}
+body.nexus .modal input,body.nexus .modal select {background:#091422;color:#e3f4ff;border:1px solid #397d9a;border-radius:6px;padding:6px;}
+body.nexus .modal input::placeholder {color:#a4bed2;}
+body.nexus .modal option {background:#091422;color:#e3f4ff;}
+body.nexus :focus-visible {outline:2px solid #55e6ff;outline-offset:2px;}
+@media (prefers-reduced-motion:reduce) {
+  body.nexus,body.nexus .month-card,body.nexus .btn-minimal {transition:none;}
 }
