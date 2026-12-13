@@ -1,7 +1,7 @@
 const PREFIX = "capital79-";
-const CACHE = PREFIX + "v18";
-const CORE = ["./", "./index.html", "./app.css", "./styles.js?v=18",
-  "./reminders.js", "./pwa.js", "./manifest.json",
+const CACHE = PREFIX + "v19";
+const CORE = ["./", "./index.html", "./app.css", "./styles.js?v=19",
+  "./reminders.js?v=19", "./pwa.js", "./manifest.json",
   "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 const OPTIONAL = [
   "./sua-foto-v2.webp",
@@ -10,7 +10,7 @@ const OPTIONAL = [
 self.addEventListener("install", event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    await cache.addAll(CORE);
+    await cache.addAll(CORE.map(path=>new Request(new URL(path,self.registration.scope),{cache:"reload"})));
     await Promise.allSettled(OPTIONAL.map(url => cache.add(url)));
     await self.skipWaiting();
   })());

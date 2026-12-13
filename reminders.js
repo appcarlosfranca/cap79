@@ -1,7 +1,17 @@
-let reminders = JSON.parse(localStorage.getItem("capital79_reminders") || "[]");
+let reminders = [], reminderSnapshot;
+function commitReminders(next){
+  try{
+    if(localStorage.getItem("capital79_reminders")!==reminderSnapshot) throw Error("Reabra os lembretes.");
+    const raw=JSON.stringify(next);
+    localStorage.setItem("capital79_reminders",raw);
+    reminders=next;
+    reminderSnapshot=raw;
+    return true;
+  }catch(err){alert("Lembretes não salvos. "+err.message);return false;}
+}
 function openReminderModal() {
   document.getElementById("reminderModal").classList.remove("hidden");
-  reminders = JSON.parse(localStorage.getItem("capital79_reminders") || "[]");
+  try{ reminderSnapshot=localStorage.getItem("capital79_reminders"); reminders = checkReminders(JSON.parse(reminderSnapshot || "[]")); }catch{closeReminderModal();return alert("Lembretes inválidos.");}
   renderReminders();
 }
 function closeReminderModal() {
@@ -11,15 +21,13 @@ function addReminder() {
   const name = document.getElementById("reminderName").value.trim();
   const value = Number(document.getElementById("reminderValue").value);
   if (!name || !Number.isFinite(value) || value <= 0) return;
-  reminders.push({name, value});
-  localStorage.setItem("capital79_reminders", JSON.stringify(reminders));
+  if(!commitReminders([...reminders,{name,value}])) return;
   document.getElementById("reminderName").value = "";
   document.getElementById("reminderValue").value = "";
   renderReminders();
 }
 function deleteReminder(index) {
-  reminders.splice(index, 1);
-  localStorage.setItem("capital79_reminders", JSON.stringify(reminders));
+  if(!commitReminders(reminders.filter((_,i)=>i!==index))) return;
   renderReminders();
 }
 function renderReminders() {

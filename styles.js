@@ -10,7 +10,13 @@ function monthlyData(source){
     if(!/^[A-Z]{3}-[0-9]{4,5}$/.test(key) || !months.includes(key.slice(0,3)) ||
        !Array.isArray(rows) || !rows.every(row=>row && typeof row==="object" && Number.isFinite(Number(row.value))))
       throw Error("Dados mensais inválidos");
-    result[key]=rows;
+    result[key]=rows.map(row=>{
+      if(!["vista","recorrente","parcelado"].includes(row.type) ||
+         !["string","number"].includes(typeof row.value) || !String(row.value).trim() ||
+         typeof row.payer!=="string" || (row.card!=null && typeof row.card!=="string"))
+        throw Error("Lançamento inválido");
+      return {...row,value:Number(row.value)};
+    });
   }
   return result;
 }
@@ -97,23 +103,29 @@ function handleType(){
   const t=expenseType.value;
   expenseCard.classList.toggle("hidden",t!=="parcelado");
   expenseInstallments.classList.toggle("hidden",t!=="parcelado");
+  handleInstallments();
+  handleCard();
 }
 function handlePayer(){
   otherPayer.classList.toggle("hidden",expensePayer.value!=="Outro");
 }
 
 function handleCard(){
-  otherCard.classList.toggle("hidden",expenseCard.value!=="Outro");
+  otherCard.classList.toggle("hidden",expenseType.value!=="parcelado" || expenseCard.value!=="Outro");
 }
 
 /* ================= SALVAR ================= */
 function saveExpense(){
-  const value=parseFloat(expenseValue.value);
+  document.getElementById("expenseStatus").textContent="";
+  const value=Number(expenseValue.value);
+  const cents=Math.round(value*100);
+  if(!Number.isSafeInteger(cents)||Math.abs(cents-value*100)>0.00001) return alert("Use até duas casas decimais.");
   if(!Number.isFinite(value) || value <= 0) return alert("Valor inválido");
 
   const type=expenseType.value;
   const payer=expensePayer.value==="Outro"?otherPayer.value:expensePayer.value;
-  const card=expenseCard.value==="Outro"?otherCard.value:expenseCard.value;
+  const card=type==="parcelado"?(expenseCard.value==="Outro"?otherCard.value.trim():expenseCard.value):"";
+  if(!payer.trim() || (type==="parcelado"&&!card)) return alert("Preencha o pagador e o cartão selecionados.");
   const month=expenseMonth.value;
 const year = Number(document.getElementById("expenseYear").value);
   if (!Number.isInteger(year) || year < 1900 || year > 9999) return alert("Ano inválido");
@@ -131,17 +143,19 @@ if(expenseInstallments.value === "outro"){
 
     if (!Number.isInteger(installments) || installments < 1 || installments > 1200) return alert("Quantidade de parcelas inválida (1 a 1200)");
     const base=months.indexOf(month);
-    const part=value/installments;
+    if(cents<installments || year+Math.floor((base+installments-1)/12)>9999) return alert("Confira o valor, as parcelas e o ano final.");
+    const part=Math.floor(cents/installments);
 
     for(let i=0;i<installments;i++){
       const m=months[(base+i)%12];
       const y=year+Math.floor((base+i)/12);
       const key=`${m}-${y}`;
       if(!data[key]) data[key]=[];
-      data[key].push({value:part,type,payer,card});
+      data[key].push({value:(part+(i<cents%installments?1:0))/100,type,payer,card});
     }
   }
   else if(type==="recorrente"){
+    if(year===9999 && month!=="JAN") return alert("Ano final inválido.");
     for(let i=0;i<12;i++){
       const d=new Date(year,months.indexOf(month)+i,1);
       const key=`${months[d.getMonth()]}-${d.getFullYear()}`;
@@ -242,7 +256,7 @@ const startDate = new Date(now.getFullYear(), now.getMonth() + startOffset, 1);
     const total = totalVista + totalParcelado + totalRecorrente;
 
     const meu = data[key]
-      .filter(e=>e.payer==="Carlos França" || e.type==="recorrente")
+      .filter(e=>e.payer==="Carlos França")
       .reduce((s,e)=>s+e.value,0);
 
     const saldo=(parseFloat(totalIncome.value)||0)-meu;
@@ -250,9 +264,7 @@ const startDate = new Date(now.getFullYear(), now.getMonth() + startOffset, 1);
     const card=document.createElement("div");
     card.className="month-card";
 
-const savedColors = JSON.parse(
-  localStorage.getItem("capital79_cardColors") || "{}"
-);
+const savedColors = readColors();
 
 if(savedColors[key]){
   card.style.setProperty(
@@ -296,6 +308,9 @@ if(savedColors[key]){
 }
 
 /* ================= RENDER CATEGORY ================= */
+function safeText(value){
+  return String(value).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+}
 function renderCategory(title,total,items,id,key){
 
   const detailsHTML = items.map((e)=>{
@@ -310,7 +325,7 @@ function renderCategory(title,total,items,id,key){
         font-size:12px;
         opacity:0.75;
       ">
-        R$ ${e.value.toFixed(2)} • ${e.card||""} ${e.card?"•":""} ${e.payer}
+        R$ ${e.value.toFixed(2)} • ${safeText(e.card||"")} ${e.card?"•":""} ${safeText(e.payer)}
         <span 
           onclick="deleteExpense('${key}',${originalIndex})"
           style="cursor:pointer;color:#ff4d4d;margin-left:6px;font-size:12px">
@@ -365,7 +380,7 @@ function updateTop(){
   const total = monthData.reduce((s,e)=>s+e.value,0);
 
   const meu = monthData
-    .filter(e=>e.payer==="Carlos França" || e.type==="recorrente")
+    .filter(e=>e.payer==="Carlos França")
     .reduce((s,e)=>s+e.value,0);
 
   currentExpense.innerText=`R$ ${total.toFixed(2)}`;
@@ -414,61 +429,76 @@ function triggerImport(){
   document.getElementById("hiddenImport").click();
 }
 
+function checkReminders(list){
+  if(!Array.isArray(list)) throw Error("Lembretes inválidos");
+  return list.map(r=>{
+    if(typeof r?.name!=="string" || !["string","number"].includes(typeof r.value) ||
+       !Number.isFinite(Number(r.value)) || Number(r.value)<=0) throw Error("Lembrete inválido");
+    return {...r,value:Number(r.value)};
+  });
+}
+function checkColors(colors){
+  if(!colors || typeof colors!=="object" || Array.isArray(colors) ||
+     Object.values(colors).some(v=>typeof v!=="string" || !/^#[0-9a-f]{6}$/i.test(v))) throw Error("Cores inválidas");
+  return colors;
+}
+function readColors(){
+  try{return checkColors(JSON.parse(localStorage.getItem("capital79_cardColors")||"{}"));}
+  catch{return {};}
+}
 function importData(e){
-
-  const file = e.target.files[0];
-  const reader = new FileReader();
-
-  reader.onload = () => {
-
-    let imported,next;
-    try {
-      imported=JSON.parse(reader.result);
-      next=monthlyData(imported.financeData ?? imported);
-    } catch {
-      return alert("Backup inválido. Os dados atuais foram mantidos.");
+  const file=e.target.files[0];
+  e.target.value="";
+  if(!file) return;
+  const reader=new FileReader();
+  reader.onerror=()=>alert("Não foi possível ler o arquivo.");
+  reader.onload=()=>{
+    const rollback=[];
+    try{
+      const src=JSON.parse(reader.result);
+      const full=Object.hasOwn(src,"financeData");
+      const next=monthlyData(full?src.financeData:src);
+      const count=Object.values(next).reduce((sum,rows)=>sum+rows.length,0);
+      if(!count && (lastStored===undefined || Object.values(data).some(rows=>rows.length))) throw Error("Backup sem lançamentos");
+      const changes={financeData:JSON.stringify(next)};
+      if(full){
+        for(const [field,key] of [["income","income"],["rt","capital79_rt"]]){
+          if(Object.hasOwn(src,field)){
+            const v=src[field];
+            if(!["number","string"].includes(typeof v) || (v!=="" && (!String(v).trim() || !Number.isFinite(Number(v))))) throw Error("Receita inválida");
+            changes[key]=v===""?"":String(Number(v));
+          }
+        }
+        if("reminders" in src) changes.capital79_reminders=JSON.stringify(checkReminders(src.reminders));
+        if("cardColors" in src) changes.capital79_cardColors=JSON.stringify(checkColors(src.cardColors));
+        if("theme" in src){
+          if(src.theme!=="" && !themes.includes(src.theme)) throw Error("Tema inválido");
+          changes.theme=src.theme;
+        }
+        if("previousMonthPinned" in src){
+          if(typeof src.previousMonthPinned!=="boolean") throw Error("Fixação inválida");
+          changes.capital79_previousMonthPinned=String(src.previousMonthPinned);
+        }
+      }
+      if(!confirm("Restaurar "+count+" lançamentos? Isso substituirá os dados locais correspondentes.")) return;
+      if(lastStored!==undefined && localStorage.getItem("financeData")!==lastStored) throw Error("Dados alterados em outra aba. Reabra o app");
+      for(const [key,value] of Object.entries(changes)){
+        const old=localStorage.getItem(key);
+        if(old===value) continue;
+        localStorage.setItem(key,value);
+        rollback.push([key,old]);
+        if(localStorage.getItem(key)!==value) throw Error("Falha de gravação");
+      }
+    }catch(err){
+      let failed=false;
+      for(const [key,old] of rollback.reverse()){
+        try{if(old===null)localStorage.removeItem(key);else localStorage.setItem(key,old);}
+        catch{failed=true;}
+      }
+      return alert("Importação cancelada. "+err.message+(failed?" Confira os dados locais.":""));
     }
-    if(!Object.values(next).some(rows=>rows.length) && Object.values(data).some(rows=>rows.length))
-      return alert("Backup sem lançamentos. Os dados atuais foram mantidos.");
-    const previous=data;
-    data=next;
-    if(!saveMonths()){ data=previous; return; }
-
-    if(imported.financeData){
-
-
-      totalIncome.value = imported.income || "";
-
-      localStorage.setItem(
-        "capital79_reminders",
-        JSON.stringify(imported.reminders || [])
-      );
-
-      localStorage.setItem(
-        "capital79_rt",
-        imported.rt || ""
-      );
-
-      localStorage.setItem(
-        "theme",
-        imported.theme || ""
-      );
-
-      // 🔒 Restaurar fixação
-      showPreviousMonth = imported.previousMonthPinned || false;
-
-      localStorage.setItem(
-        "capital79_previousMonthPinned",
-        showPreviousMonth
-      );
-
-    
-    }
-
-    saveIncome();
-    generateMonths();
+    location.reload();
   };
-
   reader.readAsText(file);
 }
 
@@ -487,7 +517,7 @@ function importData(e){
   if(inc) totalIncome.value = inc;
 
   const savedTheme = localStorage.getItem("theme");
-  if(savedTheme){
+  if(themes.includes(savedTheme)){
     document.body.classList.add(savedTheme);
     currentThemeIndex = themes.indexOf(savedTheme);
   }
@@ -562,7 +592,7 @@ function generateAnnualPDF(){
       if(!entries.length) continue;
       const sum=type=>entries.filter(e=>e.type===type).reduce((s,e)=>s+(Number(e.value)||0),0);
       const total=entries.reduce((s,e)=>s+(Number(e.value)||0),0);
-      const mine=entries.filter(e=>e.payer==='Carlos França'||e.type==='recorrente').reduce((s,e)=>s+(Number(e.value)||0),0);
+      const mine=entries.filter(e=>e.payer==='Carlos França').reduce((s,e)=>s+(Number(e.value)||0),0);
       const vals=[sum('vista'),sum('parcelado'),sum('recorrente'),total,mine];
       vals.forEach((v,i)=>totals[i]+=v);
       rows.push([month,...vals.map(money),money(income-mine)]);
@@ -585,11 +615,16 @@ function generateAnnualPDF(){
 }
 
 function exportData(){
+  if(localStorage.getItem("financeData")!==lastStored) return alert("Confira os dados locais e reabra o app antes de exportar.");
+  let savedReminders;
+  try{savedReminders=checkReminders(JSON.parse(localStorage.getItem("capital79_reminders")||"[]"));}
+  catch{return alert("Lembretes inválidos. Backup completo indisponível.");}
 
   const backup = {
     financeData: monthlyData(data),
     income: totalIncome.value,
-    reminders: JSON.parse(localStorage.getItem("capital79_reminders") || "[]"),
+    reminders: savedReminders,
+    cardColors: readColors(),
     rt: localStorage.getItem("capital79_rt") || "",
     theme: localStorage.getItem("theme") || "",
     previousMonthPinned: showPreviousMonth
@@ -604,6 +639,7 @@ function exportData(){
   a.href=URL.createObjectURL(blob);
   a.download="capital79-backup-completo.json";
   a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),60000);
 }
 
 function deleteExpense(key, index){
@@ -630,9 +666,7 @@ const neonColors = [
 
 function cycleCardColor(key){
 
-  const saved = JSON.parse(
-    localStorage.getItem("capital79_cardColors") || "{}"
-  );
+  const saved = readColors();
 
   const currentIndex = neonColors.indexOf(saved[key]);
   const nextIndex = (currentIndex + 1) % neonColors.length;
@@ -647,22 +681,10 @@ function cycleCardColor(key){
   generateMonths();
 }
 
-function handleCard(){
-  otherCard.classList.toggle("hidden",expenseCard.value!=="Outro");
-}
-
-function getCurrentMonthMyValue(){
-  const currentMonthCard = document.querySelector(".month-card.current");
-  if(!currentMonthCard) return 0;
-
-  const myValueText = currentMonthCard.querySelector(".my-value")?.innerText || "R$ 0,00";
-  return parseFloat(myValueText.replace("R$","").replace(".","").replace(",",".").trim()) || 0;
-}
-
 function handleInstallments(){
   customInstallments.classList.toggle(
     "hidden",
-    expenseInstallments.value !== "outro"
+    expenseType.value!=="parcelado" || expenseInstallments.value !== "outro"
   );
 }
 
@@ -711,6 +733,5 @@ function saveIncome(){
 }
 function persist(){
   if(!saveMonths()) return false;
-  saveIncome();
   return true;
 }

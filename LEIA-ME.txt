@@ -28,3 +28,5 @@ Versão 16: cartões mensais compactos e responsivos; funções e PDF da versão
 Versão 17: tema NEXUS (sétima opção no botão de temas) e refinamento dos cartões. Cartões recolhidos uniformes; detalhes expandidos crescem conforme o conteúdo.
 
 Versão 18 — Correção da gravação mensal e do backup. Atualize no mesmo endereço sem limpar os dados do site. Após publicar, abra com internet, feche e reabra. Gere um novo backup após conferir os lançamentos.
+
+Versão 19 — Publicar na mesma raiz e manter os dados do navegador. Feche todas as janelas do app e reabra com internet. O backup inclui as cores. A importação pede confirmação antes de substituir dados. Parcelas novas distribuem os centavos restantes nas primeiras parcelas. Meu Valor considera somente o pagador Carlos França, inclusive nas recorrências. O total geral inclui todos os pagadores.
