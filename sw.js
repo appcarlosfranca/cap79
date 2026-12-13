@@ -1,6 +1,6 @@
 const PREFIX = "capital79-";
-const CACHE = PREFIX + "v17";
-const CORE = ["./", "./index.html", "./app.css", "./styles.js",
+const CACHE = PREFIX + "v18";
+const CORE = ["./", "./index.html", "./app.css", "./styles.js?v=18",
   "./reminders.js", "./pwa.js", "./manifest.json",
   "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 const OPTIONAL = [

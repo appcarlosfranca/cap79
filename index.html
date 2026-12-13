@@ -50,7 +50,7 @@
 <header class="top-bar hidden" id="mainApp">
   <div><h1 class="app-title">CAPITAL 79</h1><div class="signature-tag">ULTRA WEALTH MANAGEMENT</div></div>
   <div class="summary">
-    <div><div class="metric-label">Receita</div><input type="number" id="totalIncome" placeholder="0" oninput="updateTop(); persist();"></div>
+    <div><div class="metric-label">Receita</div><input type="number" id="totalIncome" placeholder="0" oninput="updateTop(); saveIncome();"></div>
     <div><div class="metric-label">Despesa (Próximo Mês)</div><div class="metric-value" id="currentExpense">R$ 0,00</div></div>
     <div><div class="metric-label">Resultado</div><div class="metric-value" id="balance">R$ 0,00</div></div>
     <button class="btn-minimal" onclick="toggleTheme()">🌗</button>
@@ -97,7 +97,7 @@
   <h2>Receita Total (RT)</h2><input id="rtInput" type="number" placeholder="Digite sua Receita Total">
   <div id="rtStatus" role="status" aria-live="polite"></div><div style="margin-top:15px"><button class="btn-minimal" onclick="closeRTModal()">Fechar</button><button class="btn-minimal" onclick="saveRT()">Salvar</button></div>
 </div></div>
-<script src="./styles.js"></script>
+<script src="./styles.js?v=18"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="./reminders.js"></script>
 <script src="./pwa.js"></script>

@@ -1,0 +1,30 @@
+CAPITAL 79 — pacote para GitHub Pages
+
+1. Extraia o ZIP.
+2. Envie TODOS os arquivos extraídos para a mesma pasta do repositório.
+   O index.html deve ficar na raiz publicada, sem uma pasta adicional.
+3. No GitHub: Settings > Pages. Selecione a branch e a pasta publicadas.
+4. Abra o endereço HTTPS do GitHub Pages. Abrir o HTML diretamente não permite instalar.
+5. Android: abra no Chrome e use Instalar app/Adicionar à tela inicial.
+6. iPhone/iPad: abra no Safari e use Compartilhar > Adicionar à Tela de Início.
+   Ative Abrir como App, se essa opção aparecer.
+
+Música removida. Ícones da capivara incluídos.
+O PIN e as funções financeiras do styles.js enviado foram mantidos.
+Os dados continuam no armazenamento local do navegador/dispositivo.
+Exporte um backup antes de mudar de endereço ou dispositivo e importe no novo app.
+O app abre offline após o primeiro carregamento e a conclusão do cache.
+O PDF anual depende das bibliotecas externas; elas são armazenadas quando
+o download for permitido. Se não estiverem disponíveis, conecte-se para gerar o PDF.
+O WhatsApp precisa de conexão.
+Para publicar versões futuras, altere o nome da versão do cache no sw.js.
+
+Versão 14: escolha mês e ano; salvar mantém janela aberta. Meses com lançamentos permanecem visíveis. Não há migração automática de datas antigas.
+
+Versão 15: PDF único, compacto, em A4, com tabelas por ano e somente meses com lançamentos. Sem dependência de Chart.js.
+
+Versão 16: cartões mensais compactos e responsivos; funções e PDF da versão 15 preservados.
+
+Versão 17: tema NEXUS (sétima opção no botão de temas) e refinamento dos cartões. Cartões recolhidos uniformes; detalhes expandidos crescem conforme o conteúdo.
+
+Versão 18 — Correção da gravação mensal e do backup. Atualize no mesmo endereço sem limpar os dados do site. Após publicar, abra com internet, feche e reabra. Gere um novo backup após conferir os lançamentos.

@@ -1,6 +1,19 @@
 const months=["JAN","FEV","MAR","ABR","MAI","JUN","JUL","AGO","SET","OUT","NOV","DEZ"];
 
 let data={};
+let lastStored;
+function monthlyData(source){
+  if(!source || typeof source !== "object") throw Error("Formato inválido");
+  // Arrays descartam propriedades como DEZ-2026 na serialização JSON.
+  const result = {};
+  for(const [key, rows] of Object.entries(source)){
+    if(!/^[A-Z]{3}-[0-9]{4,5}$/.test(key) || !months.includes(key.slice(0,3)) ||
+       !Array.isArray(rows) || !rows.every(row=>row && typeof row==="object" && Number.isFinite(Number(row.value))))
+      throw Error("Dados mensais inválidos");
+    result[key]=rows;
+  }
+  return result;
+}
 let showFutureFiveYears = false;
 let showPastFiveYears = false;
 let showPreviousMonth = false;
@@ -105,6 +118,8 @@ function saveExpense(){
 const year = Number(document.getElementById("expenseYear").value);
   if (!Number.isInteger(year) || year < 1900 || year > 9999) return alert("Ano inválido");
 
+  const before=JSON.stringify(data);
+  document.getElementById("expenseStatus").textContent="";
   if(type==="parcelado"){
     let installments;
 
@@ -140,7 +155,7 @@ if(expenseInstallments.value === "outro"){
     data[key].push({value,type,payer,card});
   }
 
-  persist();
+  if(!persist()){ data=JSON.parse(before); return; }
   generateMonths();
   expenseValue.value = "";
   document.getElementById("expenseStatus").textContent = `Salvo em ${month}/${year}.`;
@@ -388,8 +403,9 @@ function togglePreviousMonth(){
 
 function clearMonth(key){
   if(confirm("Limpar mês?")){
+    const previous=data[key];
     delete data[key];
-    persist();
+    if(!saveMonths()) data[key]=previous;
     generateMonths();
   }
 }
@@ -405,11 +421,22 @@ function importData(e){
 
   reader.onload = () => {
 
-    const imported = JSON.parse(reader.result);
+    let imported,next;
+    try {
+      imported=JSON.parse(reader.result);
+      next=monthlyData(imported.financeData ?? imported);
+    } catch {
+      return alert("Backup inválido. Os dados atuais foram mantidos.");
+    }
+    if(!Object.values(next).some(rows=>rows.length) && Object.values(data).some(rows=>rows.length))
+      return alert("Backup sem lançamentos. Os dados atuais foram mantidos.");
+    const previous=data;
+    data=next;
+    if(!saveMonths()){ data=previous; return; }
 
     if(imported.financeData){
 
-      data = imported.financeData;
+
       totalIncome.value = imported.income || "";
 
       localStorage.setItem(
@@ -435,12 +462,10 @@ function importData(e){
         showPreviousMonth
       );
 
-    } else {
-      // Backup antigo
-      data = imported;
+    
     }
 
-    persist();
+    saveIncome();
     generateMonths();
   };
 
@@ -451,7 +476,12 @@ function importData(e){
 (function init(){
 
   const d = localStorage.getItem("financeData");
-  if(d) data = JSON.parse(d);
+  lastStored=d;
+  try { if(d) data=monthlyData(JSON.parse(d)); }
+  catch {
+    lastStored=undefined;
+    alert("Dados locais incompatíveis. Gravação bloqueada para preservar o arquivo original.");
+  }
 
   const inc = localStorage.getItem("income");
   if(inc) totalIncome.value = inc;
@@ -557,7 +587,7 @@ function generateAnnualPDF(){
 function exportData(){
 
   const backup = {
-    financeData: data,
+    financeData: monthlyData(data),
     income: totalIncome.value,
     reminders: JSON.parse(localStorage.getItem("capital79_reminders") || "[]"),
     rt: localStorage.getItem("capital79_rt") || "",
@@ -579,13 +609,14 @@ function exportData(){
 function deleteExpense(key, index){
   if(!data[key]) return;
 
+  const previous=data[key].slice();
   data[key].splice(index,1);
 
   if(data[key].length === 0){
     delete data[key];
   }
 
-  persist();
+  if(!saveMonths()) data[key]=previous;
   generateMonths();
 }
 
@@ -660,7 +691,26 @@ function logout(){
   location.reload();
 }
 
+function saveMonths(){
+  try {
+    if(localStorage.getItem("financeData")!==lastStored)
+      throw Error("Reabra o app antes de salvar. Os dados locais mudaram ou estão incompatíveis.");
+    const raw=JSON.stringify(monthlyData(data));
+    localStorage.setItem("financeData",raw);
+    if(localStorage.getItem("financeData")!==raw) throw Error("Gravação não confirmada.");
+    lastStored=raw;
+    return true;
+  } catch(error){
+    alert("Lançamentos não salvos. "+error.message);
+    return false;
+  }
+}
+function saveIncome(){
+  try { localStorage.setItem("income",totalIncome.value); }
+  catch { alert("Não foi possível salvar a receita neste dispositivo."); }
+}
 function persist(){
-  localStorage.setItem("financeData", JSON.stringify(data));
-  localStorage.setItem("income", totalIncome.value);
+  if(!saveMonths()) return false;
+  saveIncome();
+  return true;
 }
