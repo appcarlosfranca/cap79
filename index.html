@@ -57,12 +57,14 @@
     <button class="btn-minimal" onclick="openModal()">＋ Lançamento</button>
   </div>
 </header>
+<div id="storageStatus" role="status" aria-live="polite" style="padding:10px 12px;font-size:13px;text-align:center"></div>
 <main id="monthsContainer" class="hidden"></main>
 <div class="footer-controls hidden" id="footerControls">
   <button class="btn-minimal" onclick="togglePastFiveYears()">- 5 anos</button>
   <button class="btn-minimal" onclick="toggleFutureFiveYears()">+ 5 anos</button>
   <button id="btnPreviousMonth" class="btn-minimal" onclick="togglePreviousMonth()">📌 Fixar mês anterior</button>
   <button class="btn-minimal" onclick="exportData()">Exportar</button>
+  <button class="btn-minimal" onclick="protectStorage()">Proteger dados locais</button>
   <button class="btn-minimal" onclick="triggerImport()">Importar</button>
   <button class="btn-minimal" onclick="generateAnnualPDF()">Gerar PDF Anual</button>
   <button class="btn-minimal" onclick="openReminderModal()">📒 Lembretes</button>
@@ -97,9 +99,10 @@
   <h2>Receita Total (RT)</h2><input id="rtInput" type="number" placeholder="Digite sua Receita Total">
   <div id="rtStatus" role="status" aria-live="polite"></div><div style="margin-top:15px"><button class="btn-minimal" onclick="closeRTModal()">Fechar</button><button class="btn-minimal" onclick="saveRT()">Salvar</button></div>
 </div></div>
-<script src="./styles.js?v=19"></script>
+<script src="./storage.js?v=20"></script>
+<script src="./styles.js?v=20"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="./reminders.js?v=19"></script>
+<script src="./reminders.js?v=20"></script>
 <script src="./pwa.js"></script>
 </body>
 </html>
