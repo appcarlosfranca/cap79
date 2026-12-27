@@ -57,6 +57,28 @@
     <button class="btn-minimal" onclick="openModal()">＋ Lançamento</button>
   </div>
 </header>
+<section id="recoveryPanel" class="hidden" style="padding:16px">
+<h2>Recuperação segura — cópias divergentes</h2>
+<p id="recoverySummary">Nenhuma cópia foi substituída. Exporte os originais e escolha explicitamente qual manter, ou restaure um backup conferido.</p>
+<p><strong>localStorage:</strong> <span id="summary-local"></span></p>
+<details><summary>Conferir lançamentos localStorage</summary><pre id="details-local" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></details>
+<button class="btn-minimal" onclick="downloadConflictSource('local')">Baixar backup localStorage</button>
+<button id="choose-local" class="btn-minimal" onclick="chooseRecovery('local')">Manter localStorage</button>
+<p><strong>IndexedDB:</strong> <span id="summary-indexedDB"></span></p>
+<details><summary>Conferir lançamentos IndexedDB</summary><pre id="details-indexedDB" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></details>
+<button class="btn-minimal" onclick="downloadConflictSource('indexedDB')">Baixar backup IndexedDB</button>
+<button id="choose-indexedDB" class="btn-minimal" onclick="chooseRecovery('indexedDB')">Manter IndexedDB</button>
+<p><button class="btn-minimal" onclick="exportRecovery()">Exportar as duas cópias originais</button>
+<button class="btn-minimal" onclick="triggerImport()">Restaurar um backup conferido</button>
+<button class="btn-minimal" onclick="exportSafetyArchive()">Exportar arquivo de segurança</button></p>
+</section>
+<section id="safetyPanel" class="hidden" style="padding:16px">
+<h2>Arquivo de segurança local</h2>
+<label for="safetySelection">Cópia arquivada</label> <select id="safetySelection"></select>
+<button class="btn-minimal" onclick="restoreSafetySelection()">Restaurar cópia selecionada</button>
+<button class="btn-minimal" onclick="downloadSafetySelection()">Baixar backup da cópia selecionada</button>
+<button class="btn-minimal" onclick="document.getElementById('safetyPanel').classList.add('hidden')">Fechar</button>
+</section>
 <div id="storageStatus" role="status" aria-live="polite" style="padding:10px 12px;font-size:13px;text-align:center"></div>
 <main id="monthsContainer" class="hidden"></main>
 <div class="footer-controls hidden" id="footerControls">
@@ -64,6 +86,8 @@
   <button class="btn-minimal" onclick="toggleFutureFiveYears()">+ 5 anos</button>
   <button id="btnPreviousMonth" class="btn-minimal" onclick="togglePreviousMonth()">📌 Fixar mês anterior</button>
   <button class="btn-minimal" onclick="exportData()">Exportar</button>
+  <button class="btn-minimal" onclick="exportSafetyArchive()">Exportar arquivo de segurança</button>
+  <button class="btn-minimal" onclick="showSafetyArchive()">Cópias arquivadas</button>
   <button class="btn-minimal" onclick="protectStorage()">Proteger dados locais</button>
   <button class="btn-minimal" onclick="triggerImport()">Importar</button>
   <button class="btn-minimal" onclick="generateAnnualPDF()">Gerar PDF Anual</button>
