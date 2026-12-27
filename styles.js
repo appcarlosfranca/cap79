@@ -7,7 +7,7 @@ function updateStorageStatus(extra=""){
   const state=CapitalStore.status();
   const count=Object.values(data).reduce((n,rows)=>n+rows.length,0);
   element.textContent=[state.warning,extra,
-    count?count+" lançamentos no aparelho.":"Nenhum lançamento carregado. Se faltarem dados, importe seu backup conferido.",
+    state.conflict?"Modo recuperação: gravações normais bloqueadas.":count?count+" lançamentos no aparelho.":"Nenhum lançamento carregado. Se faltarem dados, importe seu backup conferido.",
     "Mantenha o backup fora do navegador."
   ].filter(Boolean).join(" ");
 }
@@ -65,7 +65,7 @@ document.getElementById("pinLock").classList.add("hidden");    document.getEleme
     document.getElementById("monthsContainer").classList.remove("hidden");
     document.getElementById("footerControls").classList.remove("hidden");
 
-    generateMonths();updateStorageStatus();
+    if(CapitalStore.status().conflict)showRecovery();else generateMonths();updateStorageStatus();
   }
 }
 
@@ -136,7 +136,7 @@ function handleCard(){
 /* ================= SALVAR ================= */
 async function saveExpense(){
   if(financeSaving||!storageReady)return;
-  if(dataInvalid)return alert("Dados incompatíveis. Restaure um backup conferido.");
+  if(dataInvalid||CapitalStore.status().conflict)return alert("Dados incompatíveis. Restaure um backup conferido.");
   document.getElementById("expenseStatus").textContent="";
   const value=Number(expenseValue.value);
   const cents=Math.round(value*100);
@@ -465,6 +465,118 @@ function readColors(){
   try{return checkColors(JSON.parse(CapitalStore.get("capital79_cardColors")||"{}"));}
   catch{return {};}
 }
+
+function countRemoved(before,after){
+  // Multiset comparison: duplicate purchases are not silently deduplicated or merged.
+  const fingerprint=row=>JSON.stringify(Object.keys(row).sort().map(k=>[k,row[k]]));
+  let missing=0;
+  for(const [month,rows] of Object.entries(before)){
+    const counts=new Map();
+    for(const row of after[month]??[]){const k=fingerprint(row);counts.set(k,(counts.get(k)||0)+1);}
+    for(const row of rows){const k=fingerprint(row),n=counts.get(k)||0;if(n)counts.set(k,n-1);else missing++;}
+  }
+  return missing;
+}
+function downloadJSON(value,label){
+  const blob=new Blob([JSON.stringify(value,null,2)],{type:"application/json"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);
+  a.download="capital79-"+label+"-"+new Date().toISOString().replace(/[:.]/g,"-")+".json";
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+}
+function showRecovery(){
+  dataInvalid=true;
+  document.getElementById("mainApp").classList.add("hidden");
+  document.getElementById("monthsContainer").classList.add("hidden");
+  document.getElementById("footerControls").classList.add("hidden");
+  const panel=document.getElementById("recoveryPanel");panel.classList.remove("hidden");
+  let copies;try{copies=CapitalStore.recoveryCopies();}catch(e){panel.querySelector("#recoverySummary").textContent=e.message;return;}
+  for(const [name,value] of [["local",copies?.mirror],["indexedDB",copies?.indexedDB]]){
+    let description="Cópia indisponível";
+    try{const rows=monthlyData(JSON.parse(value.values.financeData||"{}"));
+      const money=n=>Number(n).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+      const list=Object.entries(rows).filter(([,v])=>v.length).map(([k,v])=>k+": "+v.length+" ("+money(v.reduce((sum,row)=>sum+Number(row.value),0))+")").join(", ");
+      const detail=document.querySelector("#details-"+name);detail.textContent=Object.entries(rows).map(([k,entries])=>k+"\n"+entries.map(r=>money(r.value)+" | "+r.type+" | "+r.payer+" | "+(r.card||"")).join("\n")).join("\n\n").slice(0,250000);
+      description="Revisão "+value.revision+" — "+Object.values(rows).reduce((n,v)=>n+v.length,0)+" lançamentos. "+list;
+    }catch{description="Cópia incompatível: exporte o conteúdo original antes de restaurar.";
+      document.querySelector("#choose-"+name).disabled=true;}
+    document.querySelector("#summary-"+name).textContent=description;
+  }
+}
+async function exportRecovery(){
+  if(!CapitalStore.status().conflict)return;
+  try{downloadJSON(CapitalStore.recoveryCopies(),"copias-conflitantes-originais");}
+  catch(e){alert("Não foi possível exportar. "+e.message);}
+}
+async function chooseRecovery(source){
+  if(financeSaving||!CapitalStore.status().conflict)return;
+  try{
+    const copies=CapitalStore.recoveryCopies(),v=source==="local"?copies.mirror:copies.indexedDB;
+    monthlyData(JSON.parse(v.values.financeData||"{}"));
+    if(!confirm("Manter a cópia "+(source==="local"?"localStorage":"IndexedDB")+" como ativa? As duas cópias originais serão preservadas no arquivo de segurança local antes da substituição."))return;
+    financeSaving=true;await CapitalStore.replaceArchived({},source);location.reload();
+  }catch(e){alert("Recuperação não efetuada. "+e.message);}
+  finally{financeSaving=false;}
+}
+
+let safetyEntries=[];
+async function showSafetyArchive(){
+  try{
+    const archives=await CapitalStore.archiveList();
+    safetyEntries=[];
+    for(const a of archives){
+      for(const [source,snapshot] of [["localStorage",a.mirror],["IndexedDB",a.indexedDB]]){
+        if(!snapshot?.values)continue;
+        if(safetyEntries.some(e=>e.id===a.id&&JSON.stringify(e.snapshot)===JSON.stringify(snapshot)))continue;
+        try{const rows=monthlyData(JSON.parse(snapshot.values.financeData||"{}"));
+          safetyEntries.push({id:a.id,source,snapshot,createdAt:a.createdAt,count:Object.values(rows).reduce((n,v)=>n+v.length,0)});
+        }catch{}
+      }
+    }
+    if(!safetyEntries.length)return alert("Não há cópias compatíveis no arquivo de segurança.");
+    const select=document.getElementById("safetySelection");select.replaceChildren();
+    safetyEntries.forEach((entry,i)=>{const opt=document.createElement("option");opt.value=String(i);
+      opt.textContent=entry.createdAt+" | "+entry.source+" | rev. "+entry.snapshot.revision+" | "+entry.count+" lançamento(s)";select.append(opt);});
+    document.getElementById("safetyPanel").classList.remove("hidden");
+  }catch(e){alert(e.message);}
+}
+async function restoreSafetySelection(){
+  if(financeSaving||CapitalStore.status().conflict)return alert("Resolva as cópias conflitantes antes de restaurar o arquivo.");
+  const entry=safetyEntries[Number(document.getElementById("safetySelection").value)];
+  if(!entry)return;
+  await CapitalStore.whenIdle();
+  const state=CapitalStore.status();
+  if(!confirm("Restaurar cópia arquivada de "+entry.createdAt+" com "+entry.count+" lançamento(s)? O estado agora ativo será também arquivado antes da substituição."))return;
+  financeSaving=true;
+  try{await CapitalStore.replaceArchived(entry.snapshot.values,null,true,state.revision);location.reload();}
+  catch(e){alert("Restauração não efetuada. "+e.message);}
+  finally{financeSaving=false;}
+}
+function downloadSnapshotBackup(snapshot,label){
+  const v=snapshot.values;
+  try{
+    const backup={financeData:monthlyData(JSON.parse(v.financeData||"{}"))};
+    for(const [field,key] of [["income","income"],["rt","capital79_rt"],["theme","theme"]])if(Object.hasOwn(v,key))backup[field]=v[key];
+    for(const [field,key] of [["reminders","capital79_reminders"],["cardColors","capital79_cardColors"]])if(Object.hasOwn(v,key))backup[field]=JSON.parse(v[key]);
+    if(Object.hasOwn(v,"capital79_previousMonthPinned"))backup.previousMonthPinned=v.capital79_previousMonthPinned==="true";
+    downloadJSON(backup,label);
+  }catch(e){alert("Não foi possível converter a cópia em backup. Exporte os originais: "+e.message);}
+}
+
+function downloadSafetySelection(){
+  const entry=safetyEntries[Number(document.getElementById("safetySelection").value)];
+  if(entry)downloadSnapshotBackup(entry.snapshot,"copia-arquivada");
+}
+function downloadConflictSource(source){
+  try{const copies=CapitalStore.recoveryCopies();if(!copies)return;downloadSnapshotBackup(source==="local"?copies.mirror:copies.indexedDB,"backup-"+source);}
+  catch(e){alert("Não foi possível exportar cópia: "+e.message);}
+}
+async function exportSafetyArchive(){
+  try{const archives=await CapitalStore.archiveList();
+    if(!archives.length)return alert("Ainda não há cópias arquivadas.");
+    downloadJSON({format:"capital79-safety-archives-v1",archives},"arquivo-de-seguranca");
+  }catch(e){alert(e.message);}
+}
+
 function importData(e){
   if(financeSaving||!storageReady)return;
   const file=e.target.files[0];
@@ -500,8 +612,14 @@ function importData(e){
           changes.capital79_previousMonthPinned=String(src.previousMonthPinned);
         }
       }
-      if(!confirm("Restaurar "+count+" lançamentos? Isso substituirá os dados locais correspondentes.")) return;
-      await CapitalStore.write(changes);
+      await CapitalStore.whenIdle();
+      const state=CapitalStore.status(), conflict=state.conflict;
+      const currentCount=Object.values(data).reduce((n,rows)=>n+rows.length,0);
+      const missing=countRemoved(data,next);
+      const description=conflict?"As duas cópias conflitantes serão arquivadas antes de substituir por "+count+" lançamentos do arquivo.": 
+        "Backup: "+count+" lançamentos. Atualmente: "+currentCount+". "+missing+" lançamento(s) atualmente presentes não constam do arquivo e deixarão a visão atual. O estado anterior será arquivado automaticamente no navegador antes da substituição. Não há mesclagem.";
+      if(!confirm(description+" Confirmar substituição?"))return;
+      await CapitalStore.replaceArchived(changes,conflict?"backup":null,false,conflict?null:state.revision);
     }catch(err){
       return alert("Importação cancelada. "+err.message);
     }finally{financeSaving=false;}
@@ -541,6 +659,7 @@ function importData(e){
   }
 
   storageReady=true;
+  if(CapitalStore.status().conflict)dataInvalid=true;
   let isAuth=null;try{isAuth=localStorage.getItem("capital79_auth");}catch{}
   updateStorageStatus(CapitalStore.status().recovered?"Cópia local recuperada.":"");
 
@@ -548,7 +667,7 @@ function importData(e){
 document.getElementById("pinLock").classList.add("hidden");    document.getElementById("mainApp").classList.remove("hidden");
     document.getElementById("monthsContainer").classList.remove("hidden");
     document.getElementById("footerControls").classList.remove("hidden");
-    generateMonths();updateStorageStatus();
+    if(CapitalStore.status().conflict)showRecovery();else generateMonths();updateStorageStatus();
   }
 
 })();
