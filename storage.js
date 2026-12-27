@@ -7,7 +7,7 @@
   const KEYS = ["financeData","income","capital79_reminders","capital79_cardColors",
     "capital79_rt","theme","capital79_previousMonthPinned"];
   let current = null, db = null, opened = false, localError = false, localCorrupt = false;
-  let queue = Promise.resolve(), warning = "", legacy = false, recovered = false;
+  let queue = Promise.resolve(), warning = "", legacy = false, recovered = false, conflictCopies = null;
   const conflict = () => Object.assign(new Error("Dados alterados em outra aba. Feche as outras abas e reabra o aplicativo."), {conflict:true});
   const empty = () => ({version:1,revision:0,values:{}});
   const serial = v => JSON.stringify(v);
@@ -56,7 +56,7 @@
       tx.onerror=tx.onabort=()=>reject(Error("Falha ao ler IndexedDB"));
     });
   }
-  async function putDB(expected,next,mirror){
+  async function putDB(expected,next,mirror,archive=null){
     return new Promise((resolve,reject)=>{
       let tx, cause;
       try {tx=db.transaction("snapshots","readwrite",{durability:"strict"});}
@@ -69,6 +69,7 @@
           // Serializes writers inside the transaction. Never replace a newer or divergent record.
           if(old!==null&&!same(old,expected)&&!(old.revision<expected.revision&&mirror&&same(mirror,expected)))throw conflict();
           if(old===null&&expected.revision>0&&!(mirror&&same(mirror,expected)))throw conflict();
+          if(archive)store.add(archive,archive.id);
           store.put(next,"current");
         }catch(e){cause=e;tx.abort();}
       };
@@ -93,7 +94,9 @@
     try{db=await openDB();db.onversionchange=()=>{db.close();db=null;};disk=await readDB();}
     catch{diskError=true;if(db)db.close();db=null;}
     if(mirror&&disk&&mirror.revision===disk.revision&&!same(mirror,disk)){
-      throw Error("Duas cópias locais divergentes. Nenhuma foi substituída. Preserve os dados e restaure um backup conferido.");
+      conflictCopies={mirror,disk,localRaw:localStorage.getItem(KEY)};
+      warning="Duas cópias locais divergentes. Nenhuma foi substituída. Escolha a recuperação após conferir e exportar as duas.";
+      opened=true;return;
     }
     if(!mirror&&!disk&&(localCorrupt||diskError||localError)){
       throw Error("Não foi possível confirmar cópias locais. Nenhum dado foi alterado.");
@@ -121,6 +124,64 @@
     }
     warning=[warning,db?"":"IndexedDB indisponível.",localError?"Cópia redundante local indisponível.":""].filter(Boolean).join(" ");
     opened=true;
+  }
+
+  function archiveRecord(kind,mirror,disk){
+    let localRaw=null;try{localRaw=localStorage.getItem(KEY);}catch{throw Error("Não foi possível preservar a cópia local original.");}
+    return {format:"capital79-recovery-v1",id:"archive:"+Date.now()+":"+Math.random().toString(36).slice(2),
+      createdAt:new Date().toISOString(),kind,localRaw,indexedDB:disk,mirror};
+  }
+  function readRecoveryCopies(){
+    if(!conflictCopies)return null;
+    return {format:"capital79-recovery-v1",kind:"conflict",localRaw:conflictCopies.localRaw,
+      indexedDB:JSON.parse(serial(conflictCopies.disk)),mirror:JSON.parse(serial(conflictCopies.mirror))};
+  }
+  async function archiveList(){
+    if(!db)throw Error("Arquivo de segurança indisponível neste navegador.");
+    return new Promise((resolve,reject)=>{
+      const items=[],tx=db.transaction("snapshots","readonly");
+      const req=tx.objectStore("snapshots").openCursor();
+      req.onsuccess=()=>{const c=req.result;if(c){if(typeof c.key==="string"&&c.key.startsWith("archive:"))items.push(c.value);c.continue();}};
+      tx.oncomplete=()=>resolve(items);
+      tx.onerror=tx.onabort=()=>reject(Error("Não foi possível ler o arquivo de segurança."));
+    });
+  }
+  // A destructive import or conflict decision always archives BOTH sources in the
+  // same IndexedDB transaction as the replacement. There is no degraded fallback.
+  async function replaceArchivedNow(changes,source=null,replaceAll=false,expectedRevision=null){
+    return locked(async()=>{
+      if(expectedRevision!==null&&current?.revision!==expectedRevision)throw conflict();
+      if(!opened||!db)throw Error("Recuperação exige IndexedDB disponível. Nenhum dado foi substituído.");
+      const mirror=localRead(),disk=await readDB();
+      if(localError)throw Error("Não foi possível verificar a cópia local. Nada foi substituído.");
+      let base,expected;
+      if(conflictCopies){
+        if(!same(mirror,conflictCopies.mirror)||!same(disk,conflictCopies.disk))throw conflict();
+        base=source==="local"?mirror:source==="indexedDB"?disk:null;
+        if(!base&&source!=="backup")throw Error("Escolha explicitamente a origem da recuperação.");
+        expected=disk;
+      }else{
+        if(source!==null||!current)throw Error("Estado de recuperação inválido.");
+        if((mirror&&!same(mirror,current))||(disk&&!same(disk,current)))throw conflict();
+        // For an unsaved fresh store, both copies may be absent.
+        if(current.revision>0&&!mirror&&!disk)throw conflict();
+        base=current;expected=disk??empty();
+      }
+      if(!Object.entries(changes).every(([k,v])=>KEYS.includes(k)&&typeof v==="string"))throw Error("Alteração inválida.");
+      const next={version:1,revision:Math.max(mirror?.revision??0,disk?.revision??0,current?.revision??0)+1,
+        values:{...(replaceAll?{}:(base?.values??{})),...changes}};
+      if(!valid(next))throw Error("Dados de recuperação inválidos.");
+      const archive=archiveRecord(conflictCopies?"conflict":"import",mirror,disk);
+      // Exact expected IndexedDB state, with local source checked under Web Locks.
+      await putDB(expected,next,mirror,archive);
+      const mirrored=localWrite(next);
+      current=next;conflictCopies=null;
+      warning=mirrored?"Estado anterior arquivado neste aparelho. Exporte a cópia de segurança.":"Estado anterior arquivado; espelho local indisponível. Exporte backup.";
+      return {archived:true,mirrored};
+    });
+  }
+  function replaceArchived(...args){
+    const job=queue.then(()=>replaceArchivedNow(...args));queue=job.catch(()=>{});return job;
   }
   async function commit(changes){
     if(!opened||!current)throw Error("Armazenamento ainda não carregado.");
@@ -153,6 +214,7 @@
   }
   async function persisted(){try{return !!(navigator.storage?.persisted&&await navigator.storage.persisted());}catch{return false;}}
   window.CapitalStore={initialize:()=>locked(initialize),write,get,persisted,requestPersistence,
-    status:()=>({warning,legacy,recovered,revision:current?.revision??0,opened}),
+    status:()=>({warning,legacy,recovered,revision:current?.revision??0,opened,conflict:!!conflictCopies}),
+    recoveryCopies:readRecoveryCopies,replaceArchived,archiveList,
     whenIdle:()=>queue};
 })();
