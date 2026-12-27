@@ -1,33 +1,35 @@
 let reminders = [], reminderSnapshot;
-function commitReminders(next){
+let reminderSaving=false;
+async function commitReminders(next){
+  if(reminderSaving)return false;reminderSaving=true;
   try{
-    if(localStorage.getItem("capital79_reminders")!==reminderSnapshot) throw Error("Reabra os lembretes.");
+    if(CapitalStore.get("capital79_reminders")!==reminderSnapshot) throw Error("Reabra os lembretes.");
     const raw=JSON.stringify(next);
-    localStorage.setItem("capital79_reminders",raw);
+    await CapitalStore.write({capital79_reminders:raw});
     reminders=next;
     reminderSnapshot=raw;
     return true;
-  }catch(err){alert("Lembretes não salvos. "+err.message);return false;}
+  }catch(err){alert("Lembretes não salvos. "+err.message);return false;}finally{reminderSaving=false;}
 }
 function openReminderModal() {
   document.getElementById("reminderModal").classList.remove("hidden");
-  try{ reminderSnapshot=localStorage.getItem("capital79_reminders"); reminders = checkReminders(JSON.parse(reminderSnapshot || "[]")); }catch{closeReminderModal();return alert("Lembretes inválidos.");}
+  try{ reminderSnapshot=CapitalStore.get("capital79_reminders"); reminders = checkReminders(JSON.parse(reminderSnapshot || "[]")); }catch{closeReminderModal();return alert("Lembretes inválidos.");}
   renderReminders();
 }
 function closeReminderModal() {
   document.getElementById("reminderModal").classList.add("hidden");
 }
-function addReminder() {
+async function addReminder() {
   const name = document.getElementById("reminderName").value.trim();
   const value = Number(document.getElementById("reminderValue").value);
   if (!name || !Number.isFinite(value) || value <= 0) return;
-  if(!commitReminders([...reminders,{name,value}])) return;
+  if(!await commitReminders([...reminders,{name,value}])) return;
   document.getElementById("reminderName").value = "";
   document.getElementById("reminderValue").value = "";
   renderReminders();
 }
-function deleteReminder(index) {
-  if(!commitReminders(reminders.filter((_,i)=>i!==index))) return;
+async function deleteReminder(index) {
+  if(!await commitReminders(reminders.filter((_,i)=>i!==index))) return;
   renderReminders();
 }
 function renderReminders() {
