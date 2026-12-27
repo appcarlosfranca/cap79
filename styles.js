@@ -1,9 +1,27 @@
 const months=["JAN","FEV","MAR","ABR","MAI","JUN","JUL","AGO","SET","OUT","NOV","DEZ"];
 
 let data={};
-let lastStored;
+let lastStored, storageReady=false, financeSaving=false, dataInvalid=false;
+function updateStorageStatus(extra=""){
+  const element=document.getElementById("storageStatus");if(!element)return;
+  const state=CapitalStore.status();
+  const count=Object.values(data).reduce((n,rows)=>n+rows.length,0);
+  element.textContent=[state.warning,extra,
+    count?count+" lançamentos no aparelho.":"Nenhum lançamento carregado. Se faltarem dados, importe seu backup conferido.",
+    "Mantenha o backup fora do navegador."
+  ].filter(Boolean).join(" ");
+}
+async function writeState(changes){
+  try{await CapitalStore.write(changes);updateStorageStatus();return true;}
+  catch(error){alert("Alteração não salva. "+error.message);updateStorageStatus("Gravação não confirmada.");return false;}
+}
+async function protectStorage(){
+  const ok=await CapitalStore.requestPersistence();
+  updateStorageStatus(ok?"Armazenamento persistente autorizado.":"O navegador não concedeu armazenamento persistente. Exporte backup.");
+}
+
 function monthlyData(source){
-  if(!source || typeof source !== "object") throw Error("Formato inválido");
+  if(!source || typeof source !== "object" || Array.isArray(source)) throw Error("Formato inválido");
   // Arrays descartam propriedades como DEZ-2026 na serialização JSON.
   const result = {};
   for(const [key, rows] of Object.entries(source)){
@@ -38,15 +56,16 @@ document.addEventListener("DOMContentLoaded", () => {
 
 /* ================= PIN ================= */
 function confirmPin(){
+  if(!storageReady)return alert("Aguarde os dados locais.");
   if(document.getElementById("pinInput").value === pin){
 
-    localStorage.setItem("capital79_auth","true");
+    try{localStorage.setItem("capital79_auth","true");}catch{}
 
 document.getElementById("pinLock").classList.add("hidden");    document.getElementById("mainApp").classList.remove("hidden");
     document.getElementById("monthsContainer").classList.remove("hidden");
     document.getElementById("footerControls").classList.remove("hidden");
 
-    generateMonths();
+    generateMonths();updateStorageStatus();
   }
 }
 
@@ -63,7 +82,7 @@ let themes = [
 
 let currentThemeIndex = 0;
 
-function toggleTheme(){
+async function toggleTheme(){
 
   currentThemeIndex++;
   if(currentThemeIndex >= themes.length){
@@ -75,7 +94,7 @@ function toggleTheme(){
   document.body.className = "";
   document.body.classList.add(theme);
 
-  localStorage.setItem("theme", theme);
+  if(!await writeState({theme}))location.reload();
 }
 
 /* ================= MODAL ================= */
@@ -115,7 +134,9 @@ function handleCard(){
 }
 
 /* ================= SALVAR ================= */
-function saveExpense(){
+async function saveExpense(){
+  if(financeSaving||!storageReady)return;
+  if(dataInvalid)return alert("Dados incompatíveis. Restaure um backup conferido.");
   document.getElementById("expenseStatus").textContent="";
   const value=Number(expenseValue.value);
   const cents=Math.round(value*100);
@@ -169,8 +190,9 @@ if(expenseInstallments.value === "outro"){
     data[key].push({value,type,payer,card});
   }
 
-  if(!persist()){ data=JSON.parse(before); return; }
-  generateMonths();
+  financeSaving=true;
+  try{if(!await persist()){ data=JSON.parse(before);updateStorageStatus("Gravação não confirmada."); return; }}finally{financeSaving=false;}
+  generateMonths();updateStorageStatus();
   expenseValue.value = "";
   document.getElementById("expenseStatus").textContent = `Salvo em ${month}/${year}.`;
   expenseValue.focus();
@@ -242,11 +264,10 @@ const startDate = new Date(now.getFullYear(), now.getMonth() + startOffset, 1);
 
     const key=`${months[monthIndex]}-${year}`;
 
-    if(!data[key]) data[key]=[];
-
-    const vista = data[key].filter(e=>e.type==="vista");
-    const parcelado = data[key].filter(e=>e.type==="parcelado");
-    const recorrente = data[key].filter(e=>e.type==="recorrente");
+    const entries = data[key] || [];
+    const vista = entries.filter(e=>e.type==="vista");
+    const parcelado = entries.filter(e=>e.type==="parcelado");
+    const recorrente = entries.filter(e=>e.type==="recorrente");
 
     const sum = arr => arr.reduce((s,e)=>s+e.value,0);
 
@@ -255,7 +276,7 @@ const startDate = new Date(now.getFullYear(), now.getMonth() + startOffset, 1);
     const totalRecorrente = sum(recorrente);
     const total = totalVista + totalParcelado + totalRecorrente;
 
-    const meu = data[key]
+    const meu = entries
       .filter(e=>e.payer==="Carlos França")
       .reduce((s,e)=>s+e.value,0);
 
@@ -400,7 +421,7 @@ function togglePastFiveYears(){
   generateMonths();
 }
 
-function togglePreviousMonth(){
+async function togglePreviousMonth(){
 
   showPreviousMonth = !showPreviousMonth;
 
@@ -408,20 +429,18 @@ function togglePreviousMonth(){
   showPastFiveYears = false;
 
   // 🔒 Persistência real
-  localStorage.setItem(
-    "capital79_previousMonthPinned",
-    showPreviousMonth
-  );
+  if(!await writeState({capital79_previousMonthPinned:String(showPreviousMonth)})){showPreviousMonth=!showPreviousMonth;}
 
   generateMonths();
 }
 
-function clearMonth(key){
+async function clearMonth(key){
+  if(financeSaving||dataInvalid||!storageReady||!data[key]?.length)return;
   if(confirm("Limpar mês?")){
     const previous=data[key];
-    delete data[key];
-    if(!saveMonths()) data[key]=previous;
-    generateMonths();
+    delete data[key];financeSaving=true;
+    try{if(!await saveMonths())data[key]=previous;}finally{financeSaving=false;}
+    generateMonths();updateStorageStatus();
   }
 }
 
@@ -443,23 +462,24 @@ function checkColors(colors){
   return colors;
 }
 function readColors(){
-  try{return checkColors(JSON.parse(localStorage.getItem("capital79_cardColors")||"{}"));}
+  try{return checkColors(JSON.parse(CapitalStore.get("capital79_cardColors")||"{}"));}
   catch{return {};}
 }
 function importData(e){
+  if(financeSaving||!storageReady)return;
   const file=e.target.files[0];
   e.target.value="";
   if(!file) return;
   const reader=new FileReader();
-  reader.onerror=()=>alert("Não foi possível ler o arquivo.");
-  reader.onload=()=>{
-    const rollback=[];
+  financeSaving=true;
+  reader.onerror=()=>{financeSaving=false;alert("Não foi possível ler o arquivo.");};
+  reader.onload=async()=>{
     try{
       const src=JSON.parse(reader.result);
       const full=Object.hasOwn(src,"financeData");
       const next=monthlyData(full?src.financeData:src);
       const count=Object.values(next).reduce((sum,rows)=>sum+rows.length,0);
-      if(!count && (lastStored===undefined || Object.values(data).some(rows=>rows.length))) throw Error("Backup sem lançamentos");
+      if(!count) throw Error("Backup sem lançamentos");
       const changes={financeData:JSON.stringify(next)};
       if(full){
         for(const [field,key] of [["income","income"],["rt","capital79_rt"]]){
@@ -481,60 +501,54 @@ function importData(e){
         }
       }
       if(!confirm("Restaurar "+count+" lançamentos? Isso substituirá os dados locais correspondentes.")) return;
-      if(lastStored!==undefined && localStorage.getItem("financeData")!==lastStored) throw Error("Dados alterados em outra aba. Reabra o app");
-      for(const [key,value] of Object.entries(changes)){
-        const old=localStorage.getItem(key);
-        if(old===value) continue;
-        localStorage.setItem(key,value);
-        rollback.push([key,old]);
-        if(localStorage.getItem(key)!==value) throw Error("Falha de gravação");
-      }
+      await CapitalStore.write(changes);
     }catch(err){
-      let failed=false;
-      for(const [key,old] of rollback.reverse()){
-        try{if(old===null)localStorage.removeItem(key);else localStorage.setItem(key,old);}
-        catch{failed=true;}
-      }
-      return alert("Importação cancelada. "+err.message+(failed?" Confira os dados locais.":""));
-    }
+      return alert("Importação cancelada. "+err.message);
+    }finally{financeSaving=false;}
     location.reload();
   };
   reader.readAsText(file);
 }
 
 /* ================= INIT ================= */
-(function init(){
-
-  const d = localStorage.getItem("financeData");
+(async function init(){
+  try{await CapitalStore.initialize();}
+  catch(e){
+    alert("Não foi possível carregar os dados. "+e.message);
+    return;
+  }
+  const d = CapitalStore.get("financeData");
   lastStored=d;
   try { if(d) data=monthlyData(JSON.parse(d)); }
   catch {
-    lastStored=undefined;
-    alert("Dados locais incompatíveis. Gravação bloqueada para preservar o arquivo original.");
+    lastStored=undefined;dataInvalid=true;
+    alert("Dados locais incompatíveis. Gravação bloqueada para preservar o original. Restaure um backup conferido.");
   }
 
-  const inc = localStorage.getItem("income");
+  const inc = CapitalStore.get("income");
   if(inc) totalIncome.value = inc;
 
-  const savedTheme = localStorage.getItem("theme");
+  const savedTheme = CapitalStore.get("theme");
   if(themes.includes(savedTheme)){
     document.body.classList.add(savedTheme);
     currentThemeIndex = themes.indexOf(savedTheme);
   }
 
   // 🔒 Restaurar mês anterior fixado
-  const pinned = localStorage.getItem("capital79_previousMonthPinned");
+  const pinned = CapitalStore.get("capital79_previousMonthPinned");
   if(pinned === "true"){
     showPreviousMonth = true;
   }
 
-  const isAuth = localStorage.getItem("capital79_auth");
+  storageReady=true;
+  let isAuth=null;try{isAuth=localStorage.getItem("capital79_auth");}catch{}
+  updateStorageStatus(CapitalStore.status().recovered?"Cópia local recuperada.":"");
 
   if(isAuth === "true"){
 document.getElementById("pinLock").classList.add("hidden");    document.getElementById("mainApp").classList.remove("hidden");
     document.getElementById("monthsContainer").classList.remove("hidden");
     document.getElementById("footerControls").classList.remove("hidden");
-    generateMonths();
+    generateMonths();updateStorageStatus();
   }
 
 })();
@@ -614,19 +628,21 @@ function generateAnnualPDF(){
   doc.save('Capital79_Relatorio_Financeiro.pdf');
 }
 
-function exportData(){
-  if(localStorage.getItem("financeData")!==lastStored) return alert("Confira os dados locais e reabra o app antes de exportar.");
+async function exportData(){
+  if(!storageReady||dataInvalid||financeSaving)return alert("Confira os dados locais antes de exportar.");
+  await CapitalStore.whenIdle();
+  if(!Object.values(data).some(rows=>rows.length))return alert("Nenhum lançamento carregado. Backup vazio não será gerado para evitar substituir seu backup válido.");
   let savedReminders;
-  try{savedReminders=checkReminders(JSON.parse(localStorage.getItem("capital79_reminders")||"[]"));}
+  try{savedReminders=checkReminders(JSON.parse(CapitalStore.get("capital79_reminders")||"[]"));}
   catch{return alert("Lembretes inválidos. Backup completo indisponível.");}
 
   const backup = {
     financeData: monthlyData(data),
-    income: totalIncome.value,
+    income: CapitalStore.get("income") || "",
     reminders: savedReminders,
     cardColors: readColors(),
-    rt: localStorage.getItem("capital79_rt") || "",
-    theme: localStorage.getItem("theme") || "",
+    rt: CapitalStore.get("capital79_rt") || "",
+    theme: CapitalStore.get("theme") || "",
     previousMonthPinned: showPreviousMonth
   };
 
@@ -637,13 +653,13 @@ function exportData(){
 
   const a=document.createElement("a");
   a.href=URL.createObjectURL(blob);
-  a.download="capital79-backup-completo.json";
+  a.download="capital79-backup-completo-"+new Date().toISOString().replace(/[:.]/g,"-")+".json";
   a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),60000);
 }
 
-function deleteExpense(key, index){
-  if(!data[key]) return;
+async function deleteExpense(key, index){
+  if(financeSaving||dataInvalid||!storageReady||!data[key]||index<0||index>=data[key].length)return;
 
   const previous=data[key].slice();
   data[key].splice(index,1);
@@ -652,8 +668,8 @@ function deleteExpense(key, index){
     delete data[key];
   }
 
-  if(!saveMonths()) data[key]=previous;
-  generateMonths();
+  financeSaving=true;try{if(!await saveMonths()) data[key]=previous;}finally{financeSaving=false;}
+  generateMonths();updateStorageStatus();
 }
 
 const neonColors = [
@@ -664,7 +680,7 @@ const neonColors = [
   "#ff4d4d"  // vermelho
 ];
 
-function cycleCardColor(key){
+async function cycleCardColor(key){
 
   const saved = readColors();
 
@@ -673,12 +689,7 @@ function cycleCardColor(key){
 
   saved[key] = neonColors[nextIndex];
 
-  localStorage.setItem(
-    "capital79_cardColors",
-    JSON.stringify(saved)
-  );
-
-  generateMonths();
+  if(await writeState({capital79_cardColors:JSON.stringify(saved)}))generateMonths();
 }
 
 function handleInstallments(){
@@ -692,7 +703,7 @@ function openRTModal(){
   document.getElementById("rtStatus").textContent = "";
   document.getElementById("rtModal").classList.remove("hidden");
 
-  const saved = localStorage.getItem("capital79_rt");
+  const saved = CapitalStore.get("capital79_rt");
   if(saved){
     document.getElementById("rtInput").value = saved;
   }
@@ -702,36 +713,24 @@ function closeRTModal(){
   document.getElementById("rtModal").classList.add("hidden");
 }
 
-function saveRT(){
+async function saveRT(){
   const value = document.getElementById("rtInput").value;
-  localStorage.setItem("capital79_rt", value);
-  document.getElementById("rtStatus").textContent = "Receita salva.";
+  if(await writeState({capital79_rt:value}))document.getElementById("rtStatus").textContent = "Receita salva.";
 }
 
-function logout(){
-  localStorage.removeItem("capital79_auth");
+async function logout(){
+  await CapitalStore.whenIdle();
+  try{localStorage.removeItem("capital79_auth");}catch{}
   location.reload();
 }
 
-function saveMonths(){
-  try {
-    if(localStorage.getItem("financeData")!==lastStored)
-      throw Error("Reabra o app antes de salvar. Os dados locais mudaram ou estão incompatíveis.");
-    const raw=JSON.stringify(monthlyData(data));
-    localStorage.setItem("financeData",raw);
-    if(localStorage.getItem("financeData")!==raw) throw Error("Gravação não confirmada.");
-    lastStored=raw;
-    return true;
-  } catch(error){
-    alert("Lançamentos não salvos. "+error.message);
-    return false;
-  }
+async function saveMonths(){
+  if(dataInvalid)return false;
+  const raw=JSON.stringify(monthlyData(data));
+  if(!await writeState({financeData:raw}))return false;
+  lastStored=raw;return true;
 }
-function saveIncome(){
-  try { localStorage.setItem("income",totalIncome.value); }
-  catch { alert("Não foi possível salvar a receita neste dispositivo."); }
+async function saveIncome(){
+  if(!await writeState({income:totalIncome.value})){totalIncome.value=CapitalStore.get("income")||"";updateTop();}
 }
-function persist(){
-  if(!saveMonths()) return false;
-  return true;
-}
+async function persist(){return saveMonths();}
